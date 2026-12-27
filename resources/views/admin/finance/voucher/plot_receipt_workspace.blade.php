@@ -25,6 +25,7 @@
  data-details-base="{{ url('admin/finance/voucher/plot-receipt') }}"
  data-print-base="{{ url('admin/finance/voucher/plot-receipt') }}"
  data-legacy-print-base="{{ url('admin/booking/plot/voucher/print') }}"
+ data-legacy-edit-base="{{ url('admin/finance/voucher/plot-receipt/legacy') }}"
  data-void-base="{{ url('admin/finance/voucher/plot-receipt') }}">
  <div class="bm-voucher-heading pr-heading d-flex align-items-center justify-content-between">
   <div><h2>Plot Receive Payment</h2><div class="bm-voucher-subtitle pr-subtitle">Selected project records · Full voucher Edit</div></div>
@@ -97,6 +98,7 @@
  </div></div>
 </div>
 @include('admin.finance.voucher.original_ppr_create_modal')
+@include('admin.finance.voucher.legacy_ppr_edit_modal')
 <div class="modal fade" id="prDetailsModal" tabindex="-1" role="dialog" aria-labelledby="prDetailsTitle" aria-hidden="true">
  <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document"><div class="modal-content">
   <div class="modal-header"><h5 class="modal-title" id="prDetailsTitle">Receipt details</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span>&times;</span></button></div>
@@ -263,10 +265,18 @@
      $row.append($('<td>',{'class':'blue-actions-cell'}).text('Print source unavailable'));
      $body.append($row);return;
     }
-    var $legacyActions=$('<td>',{'class':'blue-actions-cell'}).append(
-     $('<a>',{'class':'btn btn-sm btn-outline-primary',target:'_blank',rel:'noopener',
+    var $legacyActions=$('<td>',{'class':'blue-actions-cell'});
+    @can('finance ppr print')
+    $legacyActions.append($('<a>',{'class':'btn btn-sm btn-outline-primary',target:'_blank',rel:'noopener',
       href:$root.attr('data-legacy-print-base')+'/'+encodeURIComponent(r.print_source_id),
       'data-blue-action-label':'View / Print','data-blue-action-type':'print',html:'<i class="fas fa-print" aria-hidden="true"></i>'}));
+    @endcan
+    @can('finance ppr edit')
+    $legacyActions.append($('<button>',{type:'button','class':'btn btn-sm btn-outline-primary pr-legacy-edit','data-blue-action-label':'Edit voucher',text:'Edit voucher'}).data('receipt',r));
+    @endcan
+    @can('finance ppr delete')
+    $legacyActions.append($('<button>',{type:'button','class':'btn btn-sm btn-outline-danger pr-legacy-delete','data-blue-action-label':'Delete voucher',text:'Delete'}).data('receipt',r));
+    @endcan
     $row.append($legacyActions);$body.append($row);return;
    }
    var $actions=$('<td>',{'class':'blue-actions-cell'}).append($('<button>',{'type':'button','class':'btn btn-sm btn-outline-primary pr-detail','data-id':r.id,text:'Details'}));
@@ -306,6 +316,53 @@
    if(!history.length)drawHistory();
   }).always(function(){stop();$('#prHistoryRows').removeAttr('aria-busy');});
  };
+ // Existing legacy PPR records use the same source-verified edit/delete
+ // guards in this canonical register, not a second Receive Payment page.
+ @can('finance ppr edit')
+ var $legacyForm=$('#prLegacyEditForm'),$legacyModal=$('#prLegacyEditModal'),legacyBusy=false,legacyRow=null,legacySequence=0;
+ function legacyFields(){
+  var method=String($legacyForm.find('[name=payment_type]').val());
+  $legacyForm.find('[data-bank-field]').toggle(method!=='1').find(':input').prop('disabled',method==='1').prop('required',method!=='1');
+  $legacyForm.find('[data-cheque-field]').toggle(method==='3').find(':input').prop('disabled',method!=='3').prop('required',method==='3');
+ }
+ $legacyForm.on('change','[name=payment_type]',legacyFields);
+ $root.on('click','.pr-legacy-edit',function(){
+  if(legacyBusy)return;var row=$(this).data('receipt'),sequence=++legacySequence;
+  legacyRow=null;$legacyForm[0].reset();$legacyForm.find(':submit').prop('disabled',true);
+  $('#prLegacyNumber').val(row.number);$('#prLegacyCustomer').val(row.customer);$('#prLegacyPlot').val(row.plot);
+  $legacyModal.modal('show');
+  ajax($root.attr('data-legacy-edit-base')+'/'+encodeURIComponent(row.print_source_id),'GET').done(function(values){
+   if(sequence!==legacySequence)return;legacyRow=row;
+   $.each(values,function(key,value){$legacyForm.find('[name="'+key+'"]').val(value==null?'':String(value));});
+   legacyFields();$legacyForm.find(':submit').prop('disabled',false);
+  }).fail(function(xhr){if(sequence===legacySequence){$legacyModal.modal('hide');notify('danger',$.financeVoucherFeedback.error(xhr,'Unable to load receipt.'));}});
+ });
+ $legacyModal.on('hidden.bs.modal',function(){legacySequence++;legacyRow=null;});
+ $legacyForm.on('submit',function(e){
+  e.preventDefault();if(legacyBusy||!legacyRow||!$.blueUiFeedback.validate($legacyForm))return;
+  var row=legacyRow,fields=$legacyForm.serialize();legacyBusy=true;$legacyForm.find(':submit').prop('disabled',true);
+  $.blueUiFeedback.confirm({title:'Update receipt?',text:'The existing receipt correction and approval policy will apply.',confirmText:'Update'}).then(function(ok){
+   if(!ok){legacyBusy=false;$legacyForm.find(':submit').prop('disabled',false);return;}
+   $.ajax({url:$root.attr('data-legacy-edit-base')+'/'+encodeURIComponent(row.print_source_id),type:'POST',data:fields,dataType:'json',headers:{Accept:'application/json'}})
+    .done(function(res){$legacyModal.modal('hide');notify('success',res.message);loadHistory();})
+    .fail(function(xhr){if(xhr.status===422&&xhr.responseJSON?.errors)$.blueValidationFeedback.showErrors($legacyForm,xhr.responseJSON.errors);notify('danger',$.financeVoucherFeedback.error(xhr,'Receipt update failed.'));})
+    .always(function(){legacyBusy=false;$legacyForm.find(':submit').prop('disabled',false);});
+  },function(){legacyBusy=false;$legacyForm.find(':submit').prop('disabled',false);});
+ });
+ @endcan
+ @can('finance ppr delete')
+ var legacyDeleteBusy=false;
+ $root.on('click','.pr-legacy-delete',function(){
+  if(legacyDeleteBusy||!window.Swal)return;var row=$(this).data('receipt');legacyDeleteBusy=true;
+  Swal.fire({title:'Delete receipt?',text:'The existing financial guards retain posted history.',icon:'warning',input:'textarea',inputPlaceholder:'Reason',showCancelButton:true,confirmButtonText:'Delete',inputValidator:function(value){return $.trim(value||'').length<3?'Enter a reason (at least 3 characters).':undefined;}}).then(function(result){
+   if(!result.isConfirmed){legacyDeleteBusy=false;return;}
+   $.ajax({url:@json(route('booking.customer.destroy')),type:'DELETE',data:{id:row.print_source_id,delete_reason:$.trim(result.value),_token:$('meta[name="csrf-token"]').attr('content')},dataType:'json',headers:{Accept:'application/json'}})
+    .done(function(res){notify('success',res.message);loadHistory();})
+    .fail(function(xhr){notify('danger',$.financeVoucherFeedback.error(xhr,'Receipt deletion failed.'));})
+    .always(function(){legacyDeleteBusy=false;});
+  },function(){legacyDeleteBusy=false;});
+ });
+ @endcan
  var loadBookings=function(){
   return ajax($root.attr('data-options-url'),'GET').done(function(res){
    bookings=res.data||[];var customers={};

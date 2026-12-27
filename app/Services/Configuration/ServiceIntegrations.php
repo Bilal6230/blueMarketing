@@ -55,6 +55,12 @@ final class ServiceIntegrations
                 'from_address'=>['mail.from.address','required|email:rfc|max:254',false],
                 'from_name'=>['mail.from.name','required|string|max:120',false],
             ],
+            'sms'=>[
+                'enabled'=>['services.notice_sms.enabled','required|in:0,1',false],
+                'account_sid'=>['services.notice_sms.account_sid','required|regex:/^AC[a-fA-F0-9]{32}$/D',false],
+                'auth_token'=>['services.notice_sms.auth_token','required|regex:/^[a-fA-F0-9]{32}$/D',true],
+                'from'=>['services.notice_sms.from','required|regex:/^\+[1-9][0-9]{7,14}$/D',false],
+            ],
             'pusher'=>[
                 'app_id'=>['broadcasting.connections.pusher.app_id','required|regex:/^[0-9]{1,20}$/D',false],
                 'key'=>['broadcasting.connections.pusher.key','required|regex:/^[A-Za-z0-9_-]{1,128}$/D',false],
@@ -141,6 +147,7 @@ final class ServiceIntegrations
             }
         }
         if($service==='ai'&&($old['provider']??null)!==($merged['provider']??null))$merged['api_key']=$input['api_key']??null;
+        if($service==='sms'&&($old['account_sid']??null)!==($merged['account_sid']??null))$merged['auth_token']=$input['auth_token']??null;
         $v=validator($merged,$rules)->validate();
         if($service==='ai'){
             $v['enabled']=(string)$v['enabled'];
@@ -222,6 +229,7 @@ final class ServiceIntegrations
         $row=ServiceIntegration::where('service',$service)->firstOrFail();
         abort_unless($row->revision===$revision,409,'Settings changed. Reload before testing.');
         $v=$this->validated($service,$row->configuration,$row->configuration);
+        if($service==='sms')return 'SMS settings format validated. No SMS was sent; provider delivery is not verified.';
         if(!in_array($service,['smtp','pusher','whatsapp','ai'],true))
             return 'Configuration validated; live verification requires the existing login or webhook flow.';
         abort_unless(!app()->environment('testing'),403,'Network probes disabled during automated tests.');

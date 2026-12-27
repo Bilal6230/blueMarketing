@@ -80,6 +80,7 @@ function mount(options){
       dom:'B',data:records,columns:indices.map(function(){return {render:$.fn.dataTable.render.text()};}),
       paging:false,searching:false,ordering:false,info:false,autoWidth:false,
       buttons:[{extend:buttonName,title:title,filename:title.replace(/[^a-z0-9_-]+/gi,'_'),
+        ...(format==='pdf'&&options.strictReport&&indices.length>8?{orientation:'landscape',pageSize:'A3'}:{}),
         exportOptions:{columns:':visible',modifier:{search:'none',order:'index',page:'all'}}}]
     });
     if(!dt.buttons().count())throw new Error('The selected export format is unavailable.');

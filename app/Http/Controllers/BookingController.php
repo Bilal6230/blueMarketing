@@ -49,6 +49,10 @@ class BookingController extends Controller
      */
     public function index()
     {
+        if (request()->routeIs('booking.plot.index')) {
+            $this->authorizeLifecycleProject(request());
+            return redirect()->route('booking.workspace',['tab'=>'sale']);
+        }
         $projectId = getSelectedTown();
         $x['title'] = 'Plots Sale List';
         $x['data'] = Booking::with('customer', 'plot.holdPlots', 'project', 'broker')->where('project_id', $projectId)->get();
@@ -803,25 +807,6 @@ class BookingController extends Controller
 
     }
 
-    public function finalReceipt(Request $request,int $id)
-    {
-        abort_unless(config('booking.lifecycle_enabled',false),404);
-        $this->authorizeLifecycleProject($request);
-        abort_unless($request->user()->can('read booking') && $request->user()->can('finance plot-receipt create'),403);
-        $data=$request->validate(['amount'=>'required|numeric|gt:0|decimal:0,2|max:99999999.99',
-            'date'=>'required|date_format:Y-m-d|before_or_equal:today','reason'=>'required|string|max:300','request_key'=>'required|uuid',
-            'method'=>'required|in:cash,online,cheque','instrument_id'=>'nullable|required_if:method,online,cheque|integer|min:1']);
-        try {
-            $result=DB::transaction(function()use($id,$data,$request){
-                $project=(int)getSelectedTown();
-                DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
-                $booking=Booking::lifecycleQuery()->where('project_id',$project)->lockForUpdate()->findOrFail($id);
-                return app(\App\Services\Booking\FinalBookingReceipt::class)->post($booking,$data,(int)$request->user()->id);
-            },3);
-        }catch(\DomainException $e){return response()->json(['success'=>false,'message'=>$e->getMessage()],422);}
-        return response()->json(['success'=>true,'message'=>'Installment receipt posted.']+$result);
-    }
-
     public function bookingHistory(Request $request,int $id)
     {
         $this->authorizeLifecycleProject($request);
@@ -892,6 +877,9 @@ class BookingController extends Controller
     {
         abort_unless(config('booking.lifecycle_enabled', false), 404);
         $this->authorizeLifecycleProject($request);
+        if ($request->routeIs('booking.drafts')) {
+            return redirect()->route('booking.workspace',['tab'=>'draft']);
+        }
         $drafts = Booking::lifecycleQuery()->where('project_id', (int) getSelectedTown())
             ->whereIn('lifecycle_status', ['draft', 'submitted', 'returned', 'rejected'])
             ->with(['customer', 'plot'])->orderByDesc('id')->get();
@@ -2324,16 +2312,9 @@ class BookingController extends Controller
         return response()->json($customer);
     }
 
-    public function scheduleForm(Request $request, $id)
-    {
-        $booking_id = $id;
-        $x['title'] = 'Plots Sale List';
-        $x['data'] = Booking::with('customer', 'plot', 'project')->where('project_id',getSelectedTown())->where('cancel_status', '0')->findOrFail($booking_id);
-        $x['role'] = Role::get();
-
-        return view('admin.booking.schedule_form', $x);
-    }
-
+    // Historical schedule validation is retained for the booking accounting
+    // contract and regression tests. The obsolete standalone schedule writer
+    // is not registered as an HTTP route; edits use the integrated agreement.
     public function storePaymentSchedule(Request $request)
     {
         // Validate the incoming request data
@@ -2451,166 +2432,44 @@ class BookingController extends Controller
 
 
 
-    public function cash_in(Request $request)
+    public function legacyReceivePaymentRedirect()
     {
-        $selectedProjectId = getSelectedTown();
-        $power = Auth::user()->roles[0]->name;
-        $x['title'] = 'Receive Plot Payment';
-        $x['role'] = Role::get();
-        $x['users'] = User::get();
-        $x['power'] = $power;
-        $x['type'] = 'PPR';
-        $x['class'] = 'cash-in';
-        $x['bg_voucher'] = 'info-cash-in';
-
-        $baseQuery = BookingVoucher::with([
-            'customerLedger',
-            'customerLedger.customer_list',
-            'customerLedger.plot_list',
-            'customerLedger.project_list',
-            'ledger.projectHeadSubhead.subheadAccounting',
-            'ledger.projectHeadSubhead.plot',
-            'customer',
-            'plot',
-            'project',
-        ])
-            ->where('voucher_series', 'PPR')
-            ->where('is_active', '1')
-            ->where('project_id', $selectedProjectId);
-        $query = clone $baseQuery;
-
-        if ($request->filled('customer_id')) {
-            $customerFilter = (string) $request->input('customer_id');
-
-            if (str_starts_with($customerFilter, 'subhead:')) {
-                $subheadId = (int) substr($customerFilter, 8);
-                $query->whereHas('ledger.projectHeadSubhead', function ($relationQuery) use ($subheadId) {
-                    $relationQuery->where('subhead_accounting_id', $subheadId);
-                });
-            } elseif (str_starts_with($customerFilter, 'lead:')) {
-                $leadId = (int) substr($customerFilter, 5);
-                $query->where('customer_id', $leadId);
-            } else {
-                $query->where('customer_id', $customerFilter);
-            }
-        }
-
-        if ($request->filled('plot_id')) {
-            $plotId = (int) $request->input('plot_id');
-            $query->where(function ($plotQuery) use ($plotId) {
-                $plotQuery->where('plot_id', $plotId)
-                    ->orWhereHas('ledger.projectHeadSubhead', function ($relationQuery) use ($plotId) {
-                        $relationQuery->where('plot_id', $plotId);
-                    });
-            });
-        }
-
-        if ($request->filled('reference')) {
-            $reference = trim($request->input('reference'));
-            $query->where(function ($referenceQuery) use ($reference) {
-                $referenceQuery->where('slip_reference', 'like', '%' . $reference . '%')
-                    ->orWhereHas('customerLedger', function ($customerLedgerQuery) use ($reference) {
-                        $customerLedgerQuery->where('reference', 'like', '%' . $reference . '%');
-                    });
-            });
-        }
-
-        if ($request->filled('fdate')) {
-            $query->whereDate('receipt_date', '>=', $request->input('fdate'));
-        }
-
-        if ($request->filled('tdate')) {
-            $query->whereDate('receipt_date', '<=', $request->input('tdate'));
-        }
-
-        if ($request->filled('status') && in_array((string) $request->input('status'), ['0', '1', '2'], true)) {
-            $query->where('is_approve', $request->input('status'));
-        }
-
-        $data = $query->orderByDesc('id')->get();
-        $displayNumbers = Schema::hasTable('project_voucher_display_numbers')
-            ? DB::table('project_voucher_display_numbers')->where('project_id', (int) $selectedProjectId)
-                ->where('source_kind', 'customer_ledger')->whereIn('source_id', $data->pluck('customer_ledger_id'))
-                ->pluck('display_number', 'source_id')
-            : collect();
-        $data = $data->map(function ($item) use ($displayNumbers) {
-            $pending = PendingUpdate::where('table_name', 'customer_ledger') // 👈 dynamic table name
-                ->where('record_id', $item->customer_ledger_id)
-                ->latest()
-                ->first();
-            $item['submitted_by'] = $pending ? $pending->submittedBy?->name : '';
-            $item['new_values'] = $pending ? json_decode($pending->new_values, true) : '';
-            $item['old_values'] = $pending ? json_decode($pending->old_values, true) : '';
-            $item['status'] = $pending ? ucfirst($pending->status) : 'Approved';
-            $item['display_voucher_number'] = $displayNumbers[$item->customer_ledger_id] ?? null;
-            return $item;
-        });
-        $x['data'] = $data;
-
-        $baseRows = (clone $baseQuery)->get();
-        $plotIds = $baseRows->pluck('plot_id')
-            ->merge($baseRows->map(function ($item) {
-                return optional(optional($item->ledger)->projectHeadSubhead)->plot_id;
-            }))
-            ->filter()
-            ->unique()
-            ->values();
-
-        $plotLookup = Plot::whereIn('id', $plotIds)->get()->keyBy('id');
-        $plotLabels = $plotLookup->mapWithKeys(function ($plot) {
-            $label = trim($this->plotTypePrefix((int) ($plot->type ?? 0), (string) ($plot->name ?? '')) . ($plot->name ?? ''));
-            return [$plot->id => $label !== '' ? $label : '—'];
-        })->toArray();
-
-        $x['projects'] = Project::where('id', $selectedProjectId)->get();
-        $x['customers'] = $baseRows->map(function ($item) {
-            $customer = $item->customer ?: optional($item->customerLedger)->customer_list;
-            if ($customer) {
-                $name = trim(($customer->first_name ?? '') . ' ' . ($customer->last_name ?? ''));
-                if ($name !== '') {
-                    return [
-                        'value' => 'lead:' . $customer->id,
-                        'label' => $name,
-                    ];
-                }
-            }
-
-            $subhead = optional(optional($item->ledger)->projectHeadSubhead)->subheadAccounting;
-            if ($subhead && !empty($subhead->name)) {
-                return [
-                    'value' => 'subhead:' . $subhead->id,
-                    'label' => $subhead->name,
-                ];
-            }
-
-            return null;
-        })->filter()->unique('value')->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)->values();
-
-        $x['plotLabels'] = $plotLabels;
-        $x['plots'] = $plotIds->map(function ($plotId) use ($plotLabels) {
-            $label = $plotLabels[$plotId] ?? '—';
-
-            if ($label === '—') {
-                return null;
-            }
-
-            return [
-                'value' => $plotId,
-                'label' => $label,
-            ];
-        })->filter()->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)->values();
-        $x['filters'] = [
-            'customer_id' => $request->input('customer_id'),
-            'plot_id' => $request->input('plot_id'),
-            'reference' => $request->input('reference'),
-            'fdate' => $request->input('fdate'),
-            'tdate' => $request->input('tdate'),
-            'status' => $request->input('status'),
-        ];
-        $x['nextVoucherNumber'] = $this->getNextBookingVoucherNumberForProject((int) $selectedProjectId, 'PPR');
-
-        return view('admin.booking.receive', $x);
+        abort_unless(auth()->user()?->can('finance plot-receipt view'),403);
+        \App\Services\Finance\FinanceWorkflowAccess::authorizeRead((int)getSelectedTown());
+        return redirect()->route('finance.voucher.plot-receipt.workspace');
     }
+
+    /** Legacy receipt rows remain editable within the canonical PPR list. */
+    private function editableLegacyPpr(int $sourceId): CustomerLedger
+    {
+        $project = (int) getSelectedTown();
+        \App\Services\Finance\FinanceWorkflowAccess::authorizeRead($project);
+        $source = CustomerLedger::query()->whereKey($sourceId)
+            ->where('project_id',$project)->where('transaction_type','PPR')->where('is_active',1)
+            ->firstOrFail();
+        abort_unless(auth()->user()?->can('finance '.\App\Support\Finance\FinanceActionPermission::sourceModule($sourceId).' edit'),403);
+        abort_unless(BookingVoucher::where('project_id',$project)->where('customer_ledger_id',$sourceId)
+            ->where('voucher_series','PPR')->where('is_active',1)->exists(),404);
+        return $source;
+    }
+
+    public function legacyPprDetails(int $id)
+    {
+        $source = $this->editableLegacyPpr($id);
+        return response()->json(['reference'=>(string)$source->reference,
+            'date'=>substr((string)$source->date,0,10),'amount'=>FinancialAmountColumns::sourceMagnitude($source),
+            'description'=>(string)$source->description,'payment_type'=>(int)$source->payment_type,
+            't_number'=>$source->t_number,'bank_id'=>$source->bank_id,'passing_date'=>$source->passing_date?substr((string)$source->passing_date,0,10):null,
+            'cheque_purpose'=>$source->cheque_purpose])->header('Cache-Control','private, no-store');
+    }
+
+    public function legacyPprUpdate(Request $request,int $id)
+    {
+        $this->editableLegacyPpr($id);
+        return $this->updateCashIn($request,$id);
+    }
+
+    // Existing locked financial correction is retained, not duplicated.
     public function updateCashIn(Request $request, $id)
     {
         FinancialAmountColumns::normalizeReceiptRequest($request);
@@ -2629,6 +2488,7 @@ class BookingController extends Controller
             $source = CustomerLedger::query()->whereKey((int) $id)->where('project_id', $projectId)
                 ->whereIn('transaction_type', ['CR', 'PPR'])->first();
             if (!$source) {
+                if ($request->expectsJson() || $request->ajax()) return response()->json(['status'=>'error','message'=>'Receipt was not found in the selected project.'],404);
                 return back()->withErrors(['msg' => 'Receipt was not found in the selected project.'])->withInput();
             }
             // This legacy correction endpoint edits either CR or PPR.
@@ -2638,6 +2498,7 @@ class BookingController extends Controller
             $oldLedger = Ledger::query()->where('customer_ledger_id', $source->id)
                 ->where('type', $source->transaction_type)->where('is_active', 1)->first();
             if (!$oldLedger) {
+                if ($request->expectsJson() || $request->ajax()) return response()->json(['status'=>'error','message'=>'Receipt posting is unavailable for correction.'],409);
                 return back()->withErrors(['msg' => 'Receipt posting is unavailable for correction.'])->withInput();
             }
             $cash = (string) $validated['payment_type'] === '1';
@@ -2691,6 +2552,7 @@ class BookingController extends Controller
             }
             return back()->withErrors(['msg'=>$message])->withInput();
         }
+        if ($request->expectsJson() || $request->ajax()) return response()->json(['status'=>'success','message'=>'Receipt correction recorded; original posting and reversal history retained.']);
         return back()->with('success', 'Receipt corrected; original posting and reversal preserved.');
 
 

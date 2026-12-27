@@ -87,6 +87,14 @@ TEXT,json_encode(['message'=>$message,'draft'=>$draft,'today'=>$today,'module'=>
                 $answer=['intent'=>$focusedIntent,'action'=>$focusedKey,'fields'=>[]];
             }
         }
+        if ($module && ($slug=app(ErpDirectoryQueryCatalog::class)->operationalReport($module))
+            && ($answer['intent']??null)==='module_query' && ($answer['action']??null)===$queryKey
+            && is_array($answer['fields']??null)) {
+            if (isset($answer['fields']['report']) && $answer['fields']['report']!==$slug) {
+                return ['intent'=>'clarify','question'=>'Which report do you want to open?','fields'=>[]];
+            }
+            $answer['fields']['report']=$slug;
+        }
         if (($answer['intent']??null)==='navigate_module'&&($answer['module']??null)==='crm.lead.index'
             &&empty($answer['fields'])) {
             $answer=['intent'=>'module_query','action'=>'query-leads','fields'=>['scope'=>'all']];

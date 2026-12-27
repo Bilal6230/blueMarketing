@@ -200,6 +200,7 @@ final class MobilePush
         return match($row['event']??null) {
             'task.assigned'=>'Task assigned', 'task.completed'=>'Task completed',
             'task.updated'=>'Task updated', 'task.rework'=>'Task requires rework',
+            'task.reminder'=>'Task deadline reminder', 'task.overdue'=>'Task overdue',
             'lead.overdue'=>'Follow-up overdue', 'lead.request'=>'Lead approval requested',
             'lead.approved'=>'Lead update approved', 'lead.rejected'=>'Lead update rejected',
             'attendance.in'=>'Attendance recorded', 'attendance.out'=>'Attendance recorded',

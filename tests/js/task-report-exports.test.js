@@ -1,0 +1,46 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+let JSDOM;try{({JSDOM}=require('jsdom'));}catch(error){if(error.code!=='MODULE_NOT_FOUND')throw error;console.log('SKIP: optional jsdom not present');process.exit(0);}
+const root=path.join(__dirname,'../..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
+const rows=Array.from({length:31},(_,i)=>'<tr><td>'+i+'</td><td>'+(i===0?'=unsafe':i<29?'Keep task '+i:'Exclude task '+i)+'</td><td>'+(i===0?'-5':i)+'</td></tr>').join('');
+const dom=new JSDOM('<div class="bm-modern-accounts" data-account-kind="task-report" data-report-title="Task Report - Project 1"><div class="bm-account-card"><div class="bm-modern-export-toolbar bm-export-placeholder"></div><div class="bm-account-table-wrap"><table id="bmAccountDirectory"><thead><tr><th>ID</th><th>Task</th><th>Hours</th></tr></thead><tbody>'+rows+'</tbody></table></div></div></div>',{url:'https://fixture.invalid/admin/reports/employee-tasks/timesheet',runScripts:'outside-only'});
+const w=dom.window;
+w.eval(read('public/template/admin/plugins/jquery/jquery.min.js'));
+const $=w.jQuery;
+w.eval(read('public/js/finance-voucher-components.js'));
+const handoffs=[];
+let captured;
+$.fn.DataTable=function(options){
+ captured=options;
+ return {destroy(){},buttons(){return {count:()=>1}},button(){return {trigger(){handoffs.push(captured)}}}};
+};
+$.fn.dataTable={Buttons:true,render:{text(){return {display:v=>v}}}};
+$.blueUiFeedback={notify(type,message){throw new Error(type+': '+message)}};
+w.eval(read('public/js/blue-modern-directory-tools.js'));
+w.eval(read('public/js/modern-account-directory.js'));
+const wait=()=>new Promise(r=>setTimeout(r,35));
+(async()=>{
+ await wait();
+ assert.equal($('#bmAccountDirectory tbody tr').length,25);
+ assert.match($('.bm-account-footer').text(),/Showing 1–25 of 31 records/);
+ $('.bm-modern-export-toolbar [data-format=excel]').trigger('click');await wait();
+ assert.equal(handoffs.length,1);
+ assert.equal(handoffs[0].buttons[0].extend,'excelHtml5');
+ assert.equal(handoffs[0].buttons[0].title,'Task Report - Project 1');
+ assert.equal(handoffs[0].data.length,31);
+ assert.equal(handoffs[0].data[0][1],"'=unsafe");
+ assert.equal(handoffs[0].data[0][2],'-5');
+ $('#bmAccountDirectory [data-col=1]').trigger('click');
+ $('.fvc-search-input').val('Keep task').trigger('input');await wait();
+ assert.match($('.bm-account-footer').text(),/Showing 1–25 of 28 records/);
+ $('.bm-modern-export-toolbar [data-format=pdf]').trigger('click');await wait();
+ assert.equal(handoffs[1].buttons[0].extend,'pdfHtml5');
+ assert.equal(handoffs[1].data.length,28);
+ assert.ok(handoffs[1].data.every(r=>r[1].startsWith('Keep task')));
+ $('.bm-modern-export-toolbar [data-format=print]').trigger('click');await wait();
+ assert.equal(handoffs[2].buttons[0].extend,'print');
+ assert.equal(handoffs[2].data.length,28);
+ $('.fvc-search-input').val('Not found').trigger('input');await wait();
+ assert.match($('#bmAccountDirectory tbody').text(),/No matching report records found/);
+ console.log('Task report directory: shared real filter and pagination, complete filtered export handoff, report title and spreadsheet escaping passed.');
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());

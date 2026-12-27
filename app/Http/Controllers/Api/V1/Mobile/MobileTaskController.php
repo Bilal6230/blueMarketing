@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\V1\Mobile;
 
 use App\Http\Controllers\Api\V1\Mobile\Concerns\ResolvesMobileProjectAccess;
 use App\Http\Controllers\EmployeeTaskController;
+use App\Http\Controllers\TaskCollaborationController;
+use App\Support\Crm\TaskCollaboration;
 use App\Models\EmployeeTask;
 use App\Models\User;
 use App\Support\Crm\TaskEnforcement;
@@ -124,6 +126,24 @@ final class MobileTaskController extends BaseMobileController
         return $this->successResponse($response->getData(true)['message'], $this->transform($task,$request->user(),true));
     }
 
+    public function collaboration(Request $request,int $task,TaskCollaborationController $actions)
+    {
+        $project=$this->project($request);
+        $task=$this->actionTasks($request->user(),$project)->findOrFail($task);
+        $response=$actions->updateInProject($request,$task,$project,
+            fn($id)=>route('mobile.tasks.evidence',[$task->id,$id,'project_id'=>$project]));
+        return $this->successResponse($response->getData(true)['message'],$response->getData(true)['data'])
+            ->header('Cache-Control','private, no-store');
+    }
+
+    public function evidence(Request $request,int $task,string $attachment)
+    {
+        $project=$this->project($request);
+        $task=$this->readTasks($request,$project)->findOrFail($task);
+        abort_unless(TaskCollaboration::canRead($request->user(),$task),403);
+        return TaskCollaboration::download($task,$attachment);
+    }
+
     private function transform(EmployeeTask $task, User $user, bool $detail = false, ?CarbonImmutable $now = null): array
     {
         $final = TaskEnforcement::finalized($task);
@@ -152,6 +172,8 @@ final class MobileTaskController extends BaseMobileController
             'delay_reason_required'=>(bool)$overdue,
         ];
         if ($detail) {
+            $data['collaboration']=TaskCollaboration::snapshot($task,$user,
+                fn($id)=>route('mobile.tasks.evidence',[$task->id,$id,'project_id'=>$task->project_id]));
             $history = collect($task->execution_history ?? []);
             $names = User::withTrashed()->whereIn('id',$history->pluck('actor_id')->filter()->unique())->pluck('name','id');
             $data['history'] = $history->map(fn($row) => [

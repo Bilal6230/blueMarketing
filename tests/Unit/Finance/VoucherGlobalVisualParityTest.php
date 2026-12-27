@@ -49,7 +49,6 @@ final class VoucherGlobalVisualParityTest extends TestCase
     public function test_original_plot_and_extra_charge_vouchers_reuse_shared_listings_without_rewriting_forms(): void
     {
         foreach([
-            'admin/booking/receive.blade.php',
             'admin/booking/extra_charge.blade.php'
         ] as $name){
             $view=file_get_contents(resource_path('views/'.$name));

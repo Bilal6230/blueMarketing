@@ -13,21 +13,22 @@ final class FinalLegacyVoucherPermissionCleanupContractTest extends TestCase
 
     public function test_booking_receipt_edit_is_authorized_using_persisted_voucher_series(): void
     {
-        $view = $this->source('resources/views/admin/booking/receive.blade.php');
+        $view = $this->source('resources/views/admin/finance/voucher/plot_receipt_workspace.blade.php');
         $controller = $this->source('app/Http/Controllers/BookingController.php');
         $routes = $this->source('routes/web.php');
 
         self::assertStringNotContainsString("@can('update voucher')", $view);
-        self::assertStringContainsString('FinanceActionPermission::moduleForSeries(', $view);
-        self::assertStringContainsString("' edit'", $view);
+        self::assertStringContainsString("@can('finance ppr edit')", $view);
+        self::assertStringContainsString('pr-legacy-edit', $view);
         self::assertStringContainsString('FinanceActionPermission::sourceModule((int)$source->id)', $controller);
         self::assertStringContainsString("Auth::user()?->can('finance '.\$module.' edit')", $controller);
 
         $line = collect(explode("\n", $routes))->first(
-            fn ($line) => str_contains($line, "name('payment_schedule.cash.update')")
+            fn ($line) => str_contains($line, "name('finance.voucher.plot-receipt.legacy.update')")
         );
         self::assertNotNull($line);
-        self::assertStringNotContainsString('permission:read slip', $line);
+        self::assertStringContainsString('permission:finance plot-receipt view', $line);
+        self::assertStringNotContainsString("name('payment_schedule.cash.update')", $routes);
     }
 
     public function test_legacy_sidebar_shows_finance_links_only_for_their_own_view_grants(): void
@@ -48,7 +49,7 @@ final class FinalLegacyVoucherPermissionCleanupContractTest extends TestCase
     public function test_known_legacy_voucher_guards_are_absent_from_admin_views_and_routes(): void
     {
         foreach ([
-            'resources/views/admin/booking/receive.blade.php',
+            'resources/views/admin/finance/voucher/plot_receipt_workspace.blade.php',
             'resources/views/admin/layouts/sidebar.blade.php',
             'routes/web.php',
         ] as $path) {

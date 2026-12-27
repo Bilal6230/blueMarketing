@@ -26,6 +26,18 @@ final class CorrespondenceNoticeController extends Controller
         $this->project();
         return view('admin.correspondence.notices');
     }
+    public function cancellation(int $booking,Request $request,\App\Services\Correspondence\CancellationNotice $service)
+    {
+        $project=$this->project();$v=$request->validate(['language'=>'nullable|in:en,ur']);
+        $language=$v['language']??'en';$row=$service->booking($project,$booking);
+        return view('admin.correspondence.cancellation-notice',['booking'=>$row,'language'=>$language,'html'=>$service->html($row,$language,'PREVIEW — NOT ISSUED')]);
+    }
+    public function generateCancellation(int $booking,Request $request,\App\Services\Correspondence\CancellationNotice $service)
+    {
+        $project=$this->project();$v=$request->validate(['language'=>'required|in:en,ur','confirmed'=>'accepted']);
+        $id=$service->generate($project,$booking,$v['language'],(int)auth()->id());
+        return response()->json(['id'=>$id],201);
+    }
     private function filters(Request $request):array
     {
         $filters=$request->validate([
@@ -123,7 +135,7 @@ final class CorrespondenceNoticeController extends Controller
                 $html=\App\Services\Correspondence\NoticeVariables::render($body,$values,!$v['issue']);
                 $bytes+=strlen($html);
                 if($bytes>10000000)throw \Illuminate\Validation\ValidationException::withMessages(['booking_ids'=>'Batch content exceeds 10 MB. Select fewer recipients.']);
-                $docs[]=['row'=>$row,'values'=>$values,'serial'=>$serial,'html'=>$html,'sequence'=>$seq,'customer_id'=>$recipient['customer_id']];
+                $docs[]=['row'=>$row,'values'=>$values,'serial'=>$serial,'html'=>$html,'sequence'=>$seq,'customer_id'=>$recipient['customer_id'],'recipient_email'=>$recipient['email']??null];
             }
             if(!$v['issue'])return response()->json(['documents'=>array_map(fn($d)=>['booking_id'=>$d['row']['booking_id'],'html'=>$d['html']],$docs)])->header('Cache-Control','private, no-store');
             $records=[];
@@ -131,7 +143,7 @@ final class CorrespondenceNoticeController extends Controller
                 $values=$d['values'];$row=$d['row'];
                 $id=$db::table('correspondence_letters')->insertGetId([
                     'project_id'=>$project,'notice_booking_id'=>$row['booking_id'],'notice_request_key'=>$keys[$i],
-                    'notice_data'=>json_encode(['request_uuid'=>$v['request_key'],'request_hash'=>$hash,'mode'=>$mode,'variables'=>$values,'financial'=>$row,'recipient_identity'=>['customer_id'=>$d['customer_id'],'booking_id'=>(int)$row['booking_id'],'plot_id'=>(int)$row['plot_id']]],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),
+                    'notice_data'=>json_encode(['request_uuid'=>$v['request_key'],'request_hash'=>$hash,'recipient_email'=>$d['recipient_email'],'mode'=>$mode,'variables'=>$values,'financial'=>$row,'recipient_identity'=>['customer_id'=>$d['customer_id'],'booking_id'=>(int)$row['booking_id'],'plot_id'=>(int)$row['plot_id']]],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),
                     'category'=>$category,'recipient'=>$values['Customer_Name'],'contact'=>$values['Phone_No'],'address'=>$values['Address'],'subject'=>$v['subject'],'issue_date'=>$today,'body_html'=>$d['html'],
                     'layout'=>json_encode(['size'=>'a4','top'=>25,'right'=>20,'bottom'=>25,'left'=>20,'font'=>12,'line'=>1.6,'serial'=>true,'date'=>true,'qr'=>false],JSON_THROW_ON_ERROR),
                     'serial'=>$d['serial'],'serial_year'=>$year,'serial_sequence'=>$d['sequence'],'status'=>'Generated',
@@ -165,7 +177,7 @@ final class CorrespondenceNoticeController extends Controller
     public function record(int $id)
     {
         $row=\App\Services\Correspondence\NoticeDispatch::query($this->project())->where('id',$id)->first();abort_unless($row,404);
-        $row->events=json_decode($row->events??'[]',true,512,JSON_THROW_ON_ERROR);
+        $row->events=\App\Services\Correspondence\RegisterMetadata::publicEvents(json_decode($row->events??'[]',true,512,JSON_THROW_ON_ERROR));
         $row->notice_data=json_decode($row->notice_data,true,512,JSON_THROW_ON_ERROR);
         $row->layout=json_decode($row->layout,true,512,JSON_THROW_ON_ERROR);
         $row->body_html=\App\Services\Correspondence\TemplateContent::sanitize($row->body_html);
@@ -175,9 +187,24 @@ final class CorrespondenceNoticeController extends Controller
     public function updateDispatchStatus(Request $request,int $id)
     {
         $project=$this->project();
-        $v=$request->validate(['status'=>'required|in:Printed,Dispatched,Delivered','method'=>'nullable|in:Hand,Courier','courier'=>'nullable|string|max:100','tracking'=>'nullable|string|max:100','note'=>'nullable|string|max:500']);
+        $v=$request->validate(['status'=>'required|in:Printed,Dispatched,Delivered','method'=>'nullable|in:Hand,Courier','courier'=>'nullable|string|max:100','tracking'=>'nullable|string|max:100','note'=>'nullable|string|max:500','delivery_date'=>'required_if:status,Delivered|nullable|date_format:Y-m-d|before_or_equal:today','proof'=>'nullable|array|max:3','proof.*.name'=>'required|string|max:250','proof.*.content'=>'required|string|max:2796204']);
         \App\Services\Correspondence\NoticeDispatch::change($project,$id,$v,(int)auth()->id());
         return response()->json(['ok'=>true]);
+    }
+    public function electronicReview(int $id,\App\Services\Correspondence\NoticeElectronicDelivery $service)
+    {
+        return response()->json($service->review($this->project(),$id))->header('Cache-Control','private, no-store');
+    }
+    public function electronicSend(Request $request,int $id,\App\Services\Correspondence\NoticeElectronicDelivery $service)
+    {
+        $v=$request->validate(['channel'=>'required|in:email,sms','expected_recipient'=>'required|string|max:254','confirmed'=>'accepted']);
+        return response()->json($service->send($this->project(),$id,$v['channel'],$v['expected_recipient'],(int)auth()->id()))->header('Cache-Control','private, no-store');
+    }
+    public function attachment(int $id,string $attachment)
+    {
+        $row=\App\Services\Correspondence\NoticeDispatch::query($this->project())->where('id',$id)->first();
+        abort_unless($row,404);
+        return \App\Services\Correspondence\RegisterMetadata::download($row,$attachment);
     }
     private function whatsappProject(): int
     {

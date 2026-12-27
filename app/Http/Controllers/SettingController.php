@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Ledger;
 use App\Models\Setting;
 use App\Support\EmployeeAppBranding;
+use App\Support\ManagedSettingRecords;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Schema;
@@ -27,7 +28,7 @@ class SettingController extends Controller
         $x['types'] = collect(\App\Services\Finance\VoucherAvailability::FAMILIES)
             ->keys()->merge(\App\Services\Finance\ProjectVoucherDisplay::SERIES)
             ->merge(Ledger::distinct()->pluck('type'))->unique()->values()->all();
-        $x['category']  = Setting::whereNotIn('type', ['toggle','crm_catalog',EmployeeAppBranding::TYPE])->whereNotIn('key',EmployeeAppBranding::protectedKeys())->select('category')->groupBy('category')->get();
+        $x['category']  = ManagedSettingRecords::exclude(Setting::whereNotIn('type', ['toggle','crm_catalog',EmployeeAppBranding::TYPE])->whereNotIn('key',EmployeeAppBranding::protectedKeys()))->select('category')->groupBy('category')->get();
         $categoryNames = $x['category']->pluck('category')->all();
         $requestedTab = (string) request()->query('tab', '');
         $x['canViewEmployeeAppIcon'] = auth()->user()->hasRole('superadmin') && auth()->user()->can('read setting');
@@ -608,7 +609,7 @@ class SettingController extends Controller
     public function show(Request $request)
     {
         $setting = Setting::find($request->id);
-        abort_if(EmployeeAppBranding::protectedSetting($setting),403);
+        abort_if(EmployeeAppBranding::protectedSetting($setting) || ManagedSettingRecords::protected($setting),403);
         return response()->json([
             'status'    => Response::HTTP_OK,
             'message'   => 'Data setting by id',
@@ -632,14 +633,14 @@ class SettingController extends Controller
         $values = array_values($validated['value'] ?? []);
         // This reserved key may only be changed by the dedicated super-admin endpoint.
         abort_if(collect(array_merge($keys,array_keys($validated['toggles'] ?? []),array_keys($request->file('setting_images', []))))
-            ->contains(fn($key)=>EmployeeAppBranding::protectedKey((string)$key)),403);
+            ->contains(fn($key)=>EmployeeAppBranding::protectedKey((string)$key) || ManagedSettingRecords::reservedKey((string)$key)),403);
 
         if (count($keys) !== count($values)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'value' => ['Every setting must have a corresponding value.'],
             ]);
         }
-        $available = Setting::query()->whereNotIn('type', ['toggle','crm_catalog',EmployeeAppBranding::TYPE])->whereNotIn('key',EmployeeAppBranding::protectedKeys())->get()->keyBy('key');
+        $available = ManagedSettingRecords::exclude(Setting::query()->whereNotIn('type', ['toggle','crm_catalog',EmployeeAppBranding::TYPE])->whereNotIn('key',EmployeeAppBranding::protectedKeys()))->get()->keyBy('key');
         // Permit headers for supported voucher families before their first posting.
         $allowedReceiptTypes = collect(array_keys(\App\Services\Finance\VoucherAvailability::FAMILIES))
             ->merge(\App\Services\Finance\ProjectVoucherDisplay::SERIES)
@@ -722,7 +723,8 @@ class SettingController extends Controller
 
     public function destroy(Request $request)
     {
-        abort_if(EmployeeAppBranding::protectedSetting(Setting::find($request->id)),403);
+        $record = Setting::find($request->id);
+        abort_if(EmployeeAppBranding::protectedSetting($record) || ManagedSettingRecords::protected($record),403);
         abort_if(Setting::whereKey($request->id)->where('type','crm_catalog')->exists(),403,'CRM options can only be deactivated.');
         try {
             $setting = Setting::find($request->id);

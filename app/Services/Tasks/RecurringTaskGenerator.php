@@ -32,6 +32,8 @@ final class RecurringTaskGenerator
                 $rule=EmployeeTaskRecurrence::query()->whereKey($id)->lockForUpdate()->first();
                 if (!$rule || !$rule->is_active || $rule->next_run_at->isFuture()) return;
                 $time=CarbonImmutable::instance($rule->next_run_at);
+                $firstDue=$time;
+                $skippedIntervals=0;
                 if ($rule->ends_at && $time->greaterThan($rule->ends_at)) {
                     $rule->update(['is_active'=>false]);
                     return;
@@ -75,6 +77,7 @@ final class RecurringTaskGenerator
                 $steps=0;
                 while ($next->lessThanOrEqualTo($now) && (!$rule->ends_at || $next->lessThanOrEqualTo($rule->ends_at)) && ++$steps < 10000) {
                     $time=$next;
+                    $skippedIntervals++;
                     $next=$this->nextOccurrence($time,(int)$rule->repeat_every,$rule->repeat_unit);
                 }
                 if ($next->lessThanOrEqualTo($now) && (!$rule->ends_at || $next->lessThanOrEqualTo($rule->ends_at))) {
@@ -95,6 +98,14 @@ final class RecurringTaskGenerator
                     'due_date'=>$time->addDays($rule->due_after_days)->toDateString(),
                     'recurrence_id'=>$rule->id,
                     'scheduled_for'=>$time->format('Y-m-d H:i:s'),
+                    // Retain factual missed intervals in the generated task's
+                    // existing history. Future schedule edits cannot erase it.
+                    'execution_history'=>$skippedIntervals ? json_encode([[
+                        'event'=>'recurrence_skipped','actor_id'=>$creatorId,
+                        'at'=>now()->utc()->toIso8601String(),
+                        'details'=>['first'=>$firstDue->format('Y-m-d H:i:s'),'count'=>$skippedIntervals,
+                            'repeat_every'=>(int)$rule->repeat_every,'repeat_unit'=>$rule->repeat_unit],
+                    ]], JSON_THROW_ON_ERROR) : null,
                     'created_at'=>now(),'updated_at'=>now(),
                 ]);
 

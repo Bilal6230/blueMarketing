@@ -141,7 +141,7 @@ body.settings-s1-viewport .main-footer{position:fixed;bottom:0;left:0;right:0;z-
                                             @method('PUT')
                                             @foreach(['information'=>'Application Information','contact'=>'Contact Details'] as $groupName=>$groupTitle)
                                                 @php
-                                                    $groupSettings = \App\Models\Setting::whereNotIn('type',['toggle','crm_catalog',\App\Support\EmployeeAppBranding::TYPE])->whereNotIn('key',\App\Support\EmployeeAppBranding::protectedKeys())->where('category',$groupName)->get();
+                                                    $groupSettings = \App\Support\ManagedSettingRecords::exclude(\App\Models\Setting::whereNotIn('type',['toggle','crm_catalog',\App\Support\EmployeeAppBranding::TYPE])->whereNotIn('key',\App\Support\EmployeeAppBranding::protectedKeys()))->where('category',$groupName)->get();
                                                 @endphp
                                                 @if($groupSettings->isNotEmpty())
                                                     <h4 class="settings-section-title">{{ $groupTitle }}</h4>

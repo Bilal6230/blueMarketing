@@ -40,6 +40,9 @@ final class BookingProposalController extends Controller
             self::requireCustomer($request->user(),$project,(int)$input['customer']);
             $query->where('customer_id',$input['customer']);
         }
+        if ($request->routeIs('booking.proposals.index')) {
+            return redirect()->route('booking.workspace',['tab'=>'proposal'] + array_filter($input));
+        }
         $proposals=$query->orderByDesc('id')->get();
         if ($request->user()->can('read lead')) {
             $buyers=\App\Models\Lead::where('project_id',$project)->whereIn('id',$proposals->pluck('customer_id')->unique())->get()->keyBy('id');

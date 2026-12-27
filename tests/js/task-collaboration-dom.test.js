@@ -1,0 +1,33 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+let JSDOM;try{({JSDOM}=require('jsdom'));}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;console.log('SKIP: optional jsdom not present');process.exit(0);}
+const root=path.join(__dirname,'../..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
+const html='<div class="bm-standard-task-page"><table><tbody><tr data-collaboration-url="/admin/employee-tasks/1/collaboration"><td><button data-task-collaboration>Collaborate</button></td></tr></tbody></table></div>'+read('resources/views/admin/employee-tasks/collaboration-modal.blade.php').replaceAll('@csrf','');
+const dom=new JSDOM(html,{url:'https://fixture.invalid/admin/employee-tasks',runScripts:'outside-only'}),w=dom.window;
+w.eval(read('public/template/admin/plugins/jquery/jquery.min.js')); const $=w.jQuery;
+$.fn.modal=function(command){this.toggleClass('show',command==='show');if(command==='hide')this.trigger('hidden.bs.modal');return this;};
+let confirm, requests=[],errors=0,success=0;
+$.blueUiFeedback={available:()=>true,validate:()=>true,confirm(){return new Promise(r=>confirm=r);},processing(){},notify(){success++},outcome(){success++},failure(){errors++}};
+$.ajax=o=>{const request=$.Deferred();requests.push({o,request});return request.promise();};
+const fixture={title:'Task <img>',checklist:[{id:'1',title:'Check <b>',done:false}],reminder_minutes:[60,1440],comments:[{text:'<script>alert(1)</script>',actor:'Manager',at:'2026-12-27T04:10:00Z'}],evidence:[{name:'proof.pdf',url:'/admin/task/evidence',actor:'Employee',at:'2026-12-27T04:10:00Z'}],changes:[],can_tick:true,can_comment:true,can_configure:true};
+w.eval(read('public/js/employee-task-collaboration.js'));
+const wait=()=>new Promise(r=>setTimeout(r,30));
+(async()=>{
+ await wait();$('[data-task-collaboration]').trigger('click');await wait();
+ assert.equal(requests.length,1);requests[0].request.resolve(fixture);await wait();
+ assert.equal($('[data-collaboration-task]').text(),'Task <img>');
+ assert.equal($('[data-task-comments] script').length,0);assert.match($('[data-task-comments]').text(),/<script>/);
+ assert.equal($('[data-checklist-items] b').length,0);
+ assert.equal($('[data-task-evidence] a').attr('href'),'/admin/task/evidence');
+ const $step=$('[data-step-id]');
+ $step.prop('checked',true).trigger('change');await wait();assert.equal(requests.length,1);confirm(false);await wait();assert.equal($step.prop('checked'),false);
+ $step.prop('checked',true).trigger('change');await wait();confirm(true);await wait();assert.equal(requests.length,2);
+ assert.deepEqual(JSON.parse(JSON.stringify(requests[1].o.data)),{action:'toggle',item_id:'1',done:1});
+ requests[1].request.resolve({success:true,data:{...fixture,checklist:[{...fixture.checklist[0],done:true}]},message:'Saved'});
+ await wait();assert.equal($('[data-checklist-count]').text(),'1/1');assert.equal(success,1);
+ const $comment=$('[data-task-collaboration-action=comment]');$comment.find('textarea').val('Keep this input');$comment.trigger('submit');await wait();confirm(true);await wait();requests[2].request.reject({status:422});await wait();
+ assert.equal($comment.find('textarea').val(),'Keep this input');assert.equal(errors,1);
+ $('[data-collaboration-refresh]').first().trigger('click');await wait();requests[3].request.resolve({...fixture,can_tick:false,can_comment:false,can_configure:false});await wait();
+ assert.equal($('[data-step-id]').prop('disabled'),true);assert.equal($comment.prop('hidden'),true);assert.equal($('[data-remove-step]').length,0);
+ console.log('Task collaboration DOM: safe text, checklist confirmation/cancel, server refresh, input retention, read-only controls passed.');
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());

@@ -48,5 +48,17 @@ function apply(action_key,adapter,fields,extra={}){
  assert.equal((await apply('query-stock-entries','stock',{flow:'IN',item:'Cement',search:'delivery'})).ok,true);
  assert.equal($('#entryFilterItem').val(),'12');assert.equal($('#entryFilterFlow').val(),'IN');assert.equal($('#entrySearch').val(),'delivery');assert.equal(w.stockTest.loads,1);
  assert.equal((await apply('query-stock-entries','stock',{item:'99'})).ok,false);assert.equal(w.stockTest.loads,1);
+ w.history.replaceState(null,'','/admin/reports/employee-tasks/performance?employee=13');
+ const $report=$('<div>',{class:'bm-modern-accounts','data-account-kind':'task-report','data-report-title':'Task Performance'});
+ $('body').append($report);
+ assert.equal((await apply('query-task-reports','url',{report:'performance',employee:'QA User'})).ok,true);
+ assert.equal((await apply('query-task-reports','url',{}, {project:2})).ok,undefined);
+ assert.equal((await apply('query-task-reports','url',{}, {url:'/admin/reports/employee-tasks/performance?employee=14'})).ok,undefined);
+ $report.remove();
+ assert.equal((await apply('query-task-reports','url',{})).ok,undefined);
+ w.history.replaceState(null,'','/admin/reports/crm-insights?report=overdue&priority=urgent');
+ $('body').append($('<div>',{class:'bm-modern-accounts','data-account-kind':'crm-operational-report','data-report-title':'Overdue'}));
+ assert.equal((await apply('query-crm-insights','url',{report:'overdue',priority:'urgent'})).ok,true);
+ assert.equal((await apply('query-crm-insights','url',{}, {url:'https://foreign.invalid/admin/reports/crm-insights'})).ok,undefined);
  console.log('Directory query DOM: native voucher filters, exact staff choices, one stock load, missing/wrong project and URL fail closed.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());

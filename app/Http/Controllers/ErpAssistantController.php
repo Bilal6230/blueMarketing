@@ -199,6 +199,10 @@ final class ErpAssistantController extends Controller
                 abort_if(isset($fields['series'])&&$fields['series']!==$match[1],422,'The voucher series is ambiguous.');
                 $fields['series']=$match[1];
             }
+            if ($legacyQuery && ($report=$this->queries->operationalReport($answer['module']))) {
+                abort_if(isset($fields['report'])&&$fields['report']!==$report,422,'The requested report is ambiguous.');
+                $fields['report']=$report;
+            }
             $prior=$queryContinuation?($previous['fields']??[]):[];
             if ($key==='query-leads') {
                 if (isset($fields['name_search'])) unset($prior['name']);

@@ -5,11 +5,11 @@ use Illuminate\Support\Facades\DB;
 
 final class NoticeRequest
 {
-    public const FINANCIAL_CATEGORIES = ['Payment Notice', 'First Notice', 'Final Warning'];
+    public const FINANCIAL_CATEGORIES = ['Payment Notice', 'First Notice', 'Second Reminder', 'Final Warning'];
 
     public static function category(string $mode, ?string $category): string
     {
-        $allowed = $mode === 'general' ? ['General Circular'] : self::FINANCIAL_CATEGORIES;
+        $allowed = $mode === 'general' ? ['General Circular','Possession Notice','Development Charges Notice'] : self::FINANCIAL_CATEGORIES;
         $category ??= $allowed[0];
         if (!in_array($category, $allowed, true)) {
             throw \Illuminate\Validation\ValidationException::withMessages([

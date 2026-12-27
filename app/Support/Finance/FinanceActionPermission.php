@@ -164,6 +164,9 @@ final class FinanceActionPermission
             'commision.voucher.print'=>['cv','print'],
             'finance.voucher.draft'=>['draft','view'],
             'payment_schedule.extra_charge'=>['extra-charge','view'],
+            'payment_schedule.cash'=>['plot-receipt','view'],
+            'finance.voucher.plot-receipt.legacy.details'=>['plot-receipt','view'],
+            'finance.voucher.plot-receipt.legacy.update'=>['plot-receipt','view'],
         ];
         if (in_array($name, ['journal.voucher.edit','journal.voucher.update',
             'journal.voucher.resubmit','journal.voucher.delete','journal.voucher.print'], true)) {

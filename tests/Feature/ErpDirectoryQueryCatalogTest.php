@@ -34,7 +34,7 @@ final class ErpDirectoryQueryCatalogTest extends TestCase
     public function test_directory_catalog_uses_native_get_filters_and_exact_project_permissions(): void
     {
         $catalog=app(ErpDirectoryQueryCatalog::class);
-        $this->assertCount(9,$catalog->modelLabels());
+        $this->assertCount(11,$catalog->modelLabels());
         $lead=$catalog->resolve($this->actor,1,'query-leads',['scope'=>'overdue','name'=>'QA & Sales','status'=>'interested','from'=>'2026-12-01','to'=>'2026-12-26']);
         $this->assertTrue($lead['ready']);$this->assertSame('module_query',$lead['intent']);
         parse_str(parse_url($lead['url'],PHP_URL_QUERY),$q);

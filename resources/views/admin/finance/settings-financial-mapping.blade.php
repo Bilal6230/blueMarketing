@@ -19,7 +19,7 @@
  <div class="alert alert-info">Select your authorized project to configure financial accounts.</div>
 @else
  <div class="fam-shell">
-  <div><h4 class="settings-section-title mb-1">Financial Account Mapping</h4><p class="text-muted mb-0">Link accounts used automatically by financial transactions for the selected project.</p></div>
+  <div class="d-flex align-items-start justify-content-between flex-wrap"><div><h4 class="settings-section-title mb-1">Financial Account Mapping</h4><p class="text-muted mb-0">Link accounts used automatically by financial transactions for the selected project.</p></div><button type="button" class="btn btn-sm btn-outline-primary" id="notice-fine-configure">Notice Fine Types</button></div>
   <div class="fam-card">
    <div class="d-flex align-items-center justify-content-between p-3 border-bottom bg-light"><strong>Financial Posting Accounts</strong><small id="fam-count" class="text-muted"></small></div>
    <div class="fam-scroll"><table><thead><tr><th>Account Purpose</th><th>Head Account</th><th>Sub Head Account</th><th>Status</th><th class="text-center">Action</th></tr></thead><tbody>
@@ -66,6 +66,7 @@ default=>'Account used automatically for this operation.'
    <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save Mapping</button></div>
   </form>
  </div></div></div>
+ @include('admin.finance.notice-fine-types-modal')
 @endif
 </div>
 @push('script')

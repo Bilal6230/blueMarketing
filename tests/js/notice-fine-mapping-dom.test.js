@@ -1,0 +1,33 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+let JSDOM;try{({JSDOM}=require('jsdom'));}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;console.log('SKIP: optional jsdom not present');process.exit(0);}
+const root=path.join(__dirname,'../..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
+const html='<button id="notice-fine-configure">Configure</button>'+read('resources/views/admin/finance/notice-fine-types-modal.blade.php').replace(/@push\('script'\)[\s\S]*$/,'').replace('@csrf','').replace(/\{\{ route\('setting.notice-fine-types.save'\) \}\}/g,'/admin/setting/notice-fine-types').replace(/\{\{ route\('setting.notice-fine-types.show'\) \}\}/g,'/admin/setting/notice-fine-types');
+const dom=new JSDOM(html,{url:'https://fixture.invalid/admin/setting',runScripts:'outside-only'}),w=dom.window;
+w.eval(read('public/template/admin/plugins/jquery/jquery.min.js')); const $=w.jQuery;
+$.fn.modal=function(command){this.toggleClass('show',command==='show');if(command==='hide')this.trigger('hidden.bs.modal');return this;};
+let resolveConfirm,requests=[],errors=0,success=0;
+$.blueUiFeedback={validate:()=>true,confirm:()=>new Promise(r=>resolveConfirm=r),notify(){success++},failure(){errors++}};
+$.blueValidationFeedback={clear(){}};
+$.ajax=o=>{const deferred=$.Deferred();requests.push({o,deferred});return deferred.promise();};
+w.eval(read('public/js/notice-fine-mapping.js'));
+const wait=()=>new Promise(r=>setTimeout(r,30));const state={project_id:7,configured:false,invalid:false,fine_type_ids:[],options:[{id:12,name:'Penalty <b>type</b>'},{id:13,name:'Other'}],version:'v'.repeat(64)};
+(async()=>{
+ await wait();assert.equal(requests.length,0);$('#notice-fine-configure').trigger('click');assert.equal(requests.length,1);
+ requests[0].deferred.resolve(state);await wait();
+ assert.equal($('#notice-fine-options b').length,0);
+ assert.equal($('#notice-fine-form [type=submit]').prop('disabled'),true);
+ $('#notice-fine-selected').prop('checked',true).trigger('change');assert.equal($('#notice-fine-form [type=submit]').prop('disabled'),true);
+ $('#notice-fine-type-12').prop('checked',true).trigger('change');assert.equal($('#notice-fine-form [type=submit]').prop('disabled'),false);
+ $('#notice-fine-form').trigger('submit');await wait();assert.equal(requests.length,1);resolveConfirm(false);await wait();assert.equal(requests.length,1);
+ $('#notice-fine-form').trigger('submit');await wait();resolveConfirm(true);await wait();assert.equal(requests.length,2);
+ assert.equal(new URLSearchParams(requests[1].o.data).get('fine_type_ids[]'),'12');
+ assert.equal(new URLSearchParams(requests[1].o.data).get('project_id'),'7');
+ requests[1].deferred.reject({status:422});await wait();assert.equal(errors,1);assert.equal($('#notice-fine-type-12').prop('checked'),true);
+ $('#notice-fine-none').prop('checked',true).trigger('change');assert.equal($('#notice-fine-type-12').prop('checked'),false);
+ $('#notice-fine-form').trigger('submit');await wait();resolveConfirm(true);await wait();assert.equal(requests.length,3);
+ assert.equal(new URLSearchParams(requests[2].o.data).get('mode'),'none');
+ assert.equal(new URLSearchParams(requests[2].o.data).has('fine_type_ids[]'),false);
+ requests[2].deferred.resolve({success:true,message:'Saved'});await wait();assert.equal(success,1);assert.equal($('#notice-fine-modal').hasClass('show'),false);
+ console.log('Notice fine mapping DOM: no idle request, explicit selection/none, confirmation cancellation, retained failure state, safe text and save passed.');
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());

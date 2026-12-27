@@ -90,6 +90,13 @@ final class BookingProposalDirectoryTest extends TestCase
         DB::table('projects')->where('id',10)->update(['is_active'=>0]);
         $this->getJson(route('booking.proposals.show',10))->assertForbidden();
     }
+    public function test_proposal_deep_link_preserves_customer_and_permission(): void
+    {
+        $this->actor();
+        $this->withCookie('selected_action','10')->withCredentials()
+            ->get(route('booking.proposals.index',['customer'=>1]))
+            ->assertRedirect(route('booking.workspace',['tab'=>'proposal','customer'=>1]));
+    }
     public function test_detail_is_scoped_and_read_only(): void
     {
         $this->actor();

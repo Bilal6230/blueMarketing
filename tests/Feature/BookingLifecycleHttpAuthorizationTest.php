@@ -59,7 +59,6 @@ final class BookingLifecycleHttpAuthorizationTest extends TestCase
             ['GET','booking.drafts',[],[],false],
             ['GET','booking.history',['view booking report'],[],true],
             ['GET','booking.final.payment-state',[],[],true],
-            ['POST','booking.final.receipt',['finance plot-receipt create'],$payment,true],
             ['POST','booking.final.refund',['finance dr create','approve booking draft'],$payment,true],
             ['POST','booking.drafts.bank-attribution',['update booking','finance cr create'],['action'=>'link','method'=>'cheque','instrument_id'=>1,'reason'=>'Test'],true],
             ['POST','booking.drafts.transition',['approve booking draft'],['action'=>'approve','expected_version'=>str_repeat('a',64)],true],
@@ -145,5 +144,59 @@ final class BookingLifecycleHttpAuthorizationTest extends TestCase
         foreach($this->cases() as $case){
             if($case[1]!=='booking.history') $this->hit($case)->assertNotFound();
         }
+    }
+
+    public function test_workspace_navigation_permissions_are_independent(): void
+    {
+        $url=route('booking.workspace');
+        $this->getJson($url)->assertUnauthorized();
+        $this->actor([]);
+        $this->withCookie('selected_action','10')->withCredentials()->getJson($url)->assertForbidden();
+        $this->actor(['read booking proposal']);
+        $this->get($url)->assertRedirect(route('booking.workspace',['tab'=>'proposal']));
+        $this->getJson($url.'?tab=sale')->assertForbidden();
+        $this->getJson($url.'?tab=draft')->assertForbidden();
+        $this->actor(['read booking']);
+        $this->get($url)->assertRedirect(route('booking.workspace',['tab'=>'sale']));
+        $this->get(route('booking.plot.index'))->assertRedirect(route('booking.workspace',['tab'=>'sale']));
+        $this->get(route('booking.drafts'))->assertRedirect(route('booking.workspace',['tab'=>'draft']));
+        $this->getJson($url.'?tab=proposal')->assertForbidden();
+        config(['booking.lifecycle_enabled'=>false]);
+        $this->getJson($url.'?tab=draft')->assertForbidden();
+        $this->getJson($url.'?tab=unknown')->assertUnprocessable();
+        $this->withCookie('selected_action','20')->getJson($url)->assertForbidden();
+    }
+
+    public function test_workspace_renders_only_authorized_native_tab(): void
+    {
+        $this->actor(['read booking','read booking proposal']);
+        $this->withCookie('selected_action','10')->withCredentials();
+        $controller=\Mockery::mock(\App\Http\Controllers\BookingController::class);
+        $controller->shouldReceive('index')->once()->andReturn(view('admin.booking.partials.workspace-tabs',['activeBookingTab'=>'sale']));
+        $controller->shouldReceive('draftDirectory')->once()->andReturn(view('admin.booking.partials.workspace-tabs',['activeBookingTab'=>'draft']));
+        $this->app->instance(\App\Http\Controllers\BookingController::class,$controller);
+        $this->get(route('booking.workspace',['tab'=>'sale']))->assertOk()->assertSee('Proposal')->assertSee('Draft Booking')->assertSee('Plot Sale');
+        $this->get(route('booking.workspace',['tab'=>'draft']))->assertOk()->assertSee('aria-current="page" >Draft Booking',false);
+    }
+
+    public function test_duplicate_post_routes_are_retired_without_touching_booking_rows(): void
+    {
+        $this->actor($this->allPermissions());
+        $this->withCookie('selected_action','10')->withCredentials();
+        $this->postJson('/admin/booking/final/99/receipt',[])->assertNotFound();
+        $this->getJson('/admin/booking/plot/schedule/99')->assertNotFound();
+        $this->postJson('/admin/booking/plot/schedule/store',[])->assertNotFound();
+        $this->postJson('/admin/booking/plot/voucher/update/99',[])->assertNotFound();
+        $this->assertDatabaseCount('bookings',1);
+        $this->assertDatabaseHas('bookings',['id'=>99,'project_id'=>20,'lifecycle_status'=>'approved']);
+    }
+
+    public function test_legacy_receive_bookmark_requires_canonical_ppr_permission(): void
+    {
+        $url=route('payment_schedule.cash');
+        $this->actor(['read slip']);
+        $this->withCookie('selected_action','10')->withCredentials()->getJson($url)->assertForbidden();
+        $this->actor(['finance plot-receipt view']);
+        $this->get($url)->assertRedirect(route('finance.voucher.plot-receipt.workspace'));
     }
 }

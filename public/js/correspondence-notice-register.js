@@ -50,6 +50,7 @@ function render(){
  for(const r of all){
   const tr=$('<tr>');keys.forEach(k=>tr.append($('<td>',{text:r[k]??'—',class:['Total_Amount','Paid_Amount','Short_Amount','Total_Fine'].includes(k)?'text-right':''})));
   const td=$('<td>',{class:'blue-actions-cell'}).append(action('View / PDFs','view',()=>detail(r.id)));
+  if(root.data('can-notice-dispatch')&&root.data('can-notice-print'))td.append(action('Email / SMS','edit',()=>electronic(r.id)));
   if(root.data('can-notice-dispatch')&&states.indexOf(r.status)>=0&&r.status!=='Delivered')td.append(action('Update status','edit',()=>openStatus(r)));
   if(root.data('can-notice-print')&&r.snapshot)td.append(action('Reprint saved PDF','print',()=>{window.open(base+'/'+r.id+'/pdf/'+encodeURIComponent(r.snapshot),'_blank','noopener');}));
   if(root.data('can-notice-print'))td.append(action(r.snapshot?'Create new PDF':'Create PDF','print',()=>createPdf(r.id)));
@@ -76,16 +77,34 @@ if(widget){widget.$popup.find('.bm-col-asc,.bm-col-desc').on('click',function(){
 root.on('click','[data-summary]',function(){const s=$(this).data('summary');if(s==='All')delete filters.status;else filters.status=s;page=1;load();});
 $('#nrSize').on('change',()=>{page=1;load();});$('#nrReset').on('click',()=>{filters={};range={};sort='id';desc=true;page=1;closeFilter();load();});$('#nrRefresh').on('click',load);
 async function detail(id){const r=await api(base+'/'+id),box=$('#nrDetails').empty(),events=$('#nrEvents').empty(),pdfs=$('#nrPdfs').empty();for(const k of ['serial','recipient','subject','category','issue_date','status','courier','tracking'])box.append($('<p>',{text:k.replaceAll('_',' ')+': '+(r[k]??'—')}));for(const k of ['Plot_No','Total_Amount','Paid_Amount','Short_Amount','Total_Fine','Due_Date'])box.append($('<p>',{text:k.replaceAll('_',' ')+': '+(r.notice_data?.variables?.[k]??'Not available')}));
- for(const ev of r.events||[]){events.append($('<p>',{class:'small mb-1',text:ev.created_at+' — '+ev.action+' — user '+ev.user_id+(ev.details?.method?' — '+ev.details.method:'')+(ev.details?.note?' — '+ev.details.note:'')}));if(root.data('can-notice-print')&&ev.action==='PDF created'&&ev.details?.snapshot)pdfs.append($('<div>').append($('<a>',{href:base+'/'+id+'/pdf/'+encodeURIComponent(ev.details.snapshot),target:'_blank',rel:'noopener',text:ev.created_at+' · '+(ev.details.count===1?'Individual PDF':'Combined PDF ('+ev.details.count+' notices)')})));}
+ for(const ev of r.events||[]){events.append($('<p>',{class:'small mb-1',text:ev.created_at+' — '+ev.action+' — user '+ev.user_id+(ev.details?.method?' — '+ev.details.method:'')+(ev.details?.note?' — '+ev.details.note:'')+(ev.details?.delivery_date?' — Delivered '+ev.details.delivery_date:'')+(ev.details?.channel?' — '+ev.details.channel.toUpperCase():'')}));window.blueCorrespondenceFiles.links(events[0],base.replace(/\/records$/,''),id,ev.details?.proof,'Delivery proof');if(root.data('can-notice-print')&&ev.action==='PDF created'&&ev.details?.snapshot)pdfs.append($('<div>').append($('<a>',{href:base+'/'+id+'/pdf/'+encodeURIComponent(ev.details.snapshot),target:'_blank',rel:'noopener',text:ev.created_at+' · '+(ev.details.count===1?'Individual PDF':'Combined PDF ('+ev.details.count+' notices)')})));}
  if(!pdfs.children().length)pdfs.text('No linked PDF yet. Use Create PDF.');
  $('#nrFrame').attr('srcdoc','<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;"><style>body{font:16px/1.6 Arial;padding:12px}</style>'+r.body_html);$('#noticeDetailsModal').modal('show');
 }
 $('#noticeDetailsModal').on('hidden.bs.modal',()=>$('#nrFrame').removeAttr('srcdoc'));
+async function electronic(id){
+ const result=await api(base+'/'+id+'/electronic'),box=document.createElement('div');
+ for(const channel of ['email','sms']){
+  const data=result[channel],section=document.createElement('div');section.className='border rounded p-2 mb-2 text-left';
+  const h=document.createElement('strong');h.textContent=channel.toUpperCase();section.append(h);
+  const p=document.createElement('p');p.textContent=data.available?'Recipient: '+data.recipient+' · '+(data.mode==='array'?'SANDBOX (no external email)':data.mode):data.reason;section.append(p);
+  if(data.available){
+   const b=document.createElement('button');b.type='button';b.className='btn btn-sm btn-primary';b.textContent='Review '+channel.toUpperCase();
+   b.addEventListener('click',async()=>{
+    Swal.close();const confirm=await Swal.fire({title:'Confirm '+channel.toUpperCase()+' dispatch?',text:'Recipient: '+data.recipient+' · '+(data.mode==='array'?'Sandbox only. ':'')+data.body+(channel==='email'?' (Individual saved PDF attached.)':' (SMS contains notice reference, not a PDF.)'),icon:'warning',showCancelButton:true,confirmButtonText:data.mode==='array'?'Record sandbox':'Send to recipient'});
+    if(!confirm.isConfirmed)return;
+    try{$.blueUiFeedback.processing('Submitting delivery…');const response=await api(base+'/'+id+'/electronic','POST',{channel,expected_recipient:data.recipient,confirmed:true});await toast(response.message);await load();}catch(e){await toast(e.message,true);}
+   });section.append(b);
+  }
+  box.append(section);
+ }
+ await Swal.fire({title:'Notice electronic delivery',html:box,showConfirmButton:false,showCloseButton:true});
+}
 async function createPdf(id){if(!await confirmAction('Create saved PDF?', 'Create a private PDF snapshot for this notice.'))return;$.blueUiFeedback.processing('Creating PDF…');const r=await api(base+'/'+id);const result=await api(root.data('print'),'POST',{ids:[id],layout:r.layout,preview:false});await toast('PDF saved. Open it from notice details.');await load();await detail(id);}
 const form=$('#nrDispatchForm')[0];
-function methodUI(){const show=form.elements.status.value==='Dispatched',courier=show&&form.elements.method.value==='Courier';$('#nrMethod').prop('hidden',!show);$('#nrCourier').prop('hidden',!courier);form.elements.courier.required=courier;form.elements.tracking.required=courier;}
+function methodUI(){const show=form.elements.status.value==='Dispatched',courier=show&&form.elements.method.value==='Courier';$('#nrMethod').prop('hidden',!show);$('#nrCourier').prop('hidden',!courier);form.elements.courier.required=courier;form.elements.tracking.required=courier;const delivered=form.elements.status.value==='Delivered';$('#nrDelivery').prop('hidden',!delivered);form.elements.delivery_date.required=delivered;form.elements.delivery_date.value=delivered?window.blueCorrespondenceFiles.date():'';}
 function openStatus(r){statusId=r.id;form.reset();const next=states[states.indexOf(r.status)+1];if(!next)return;$(form.elements.status).empty().append($('<option>',{value:next,text:next}));methodUI();$('#noticeDispatchModal').modal('show');}
 $(form.elements.method).on('change',methodUI);
-$(form).on('submit',async function(ev){ev.preventDefault();const btn=$(form).find('[type=submit]');if(btn.prop('disabled')||!$.blueUiFeedback?.validate($(form)))return;btn.prop('disabled',true);try{if(!await confirmAction('Update notice status?', 'Confirm the Hand/Courier status change.'))return;$.blueUiFeedback.processing('Updating notice…');await api(base+'/'+statusId+'/dispatch','POST',Object.fromEntries(new FormData(form)));$('#noticeDispatchModal').modal('hide');await toast('Notice status updated.');await load();}catch(e){await $.blueUiFeedback.failure($(form),e.xhr,e.message);}finally{btn.prop('disabled',false);}});
+$(form).on('submit',async function(ev){ev.preventDefault();const btn=$(form).find('[type=submit]');if(btn.prop('disabled')||!$.blueUiFeedback?.validate($(form)))return;btn.prop('disabled',true);try{if(!await confirmAction('Update notice status?', 'Confirm the Hand/Courier status change.'))return;$.blueUiFeedback.processing('Updating notice…');await api(base+'/'+statusId+'/dispatch','POST',{...Object.fromEntries(new FormData(form)),proof:await window.blueCorrespondenceFiles.read(document.getElementById('nrProof'))});$('#noticeDispatchModal').modal('hide');await toast('Notice status updated.');await load();}catch(e){await $.blueUiFeedback.failure($(form),e.xhr,e.message);}finally{btn.prop('disabled',false);}});
 load();
 })();

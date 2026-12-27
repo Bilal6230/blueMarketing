@@ -137,9 +137,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 .bm-booking-skeleton[hidden]{display:none!important}
 .bm-booking-skeleton-line{display:block;height:13px;border-radius:5px;background:linear-gradient(90deg,#e1eaf5 15%,#f5f9ff 48%,#e1eaf5 80%);background-size:220% 100%;animation:bm-booking-skeleton-shimmer 1.25s ease infinite}
 @keyframes bm-booking-skeleton-shimmer{to{background-position-x:-220%}}
-.bm-booking-skeleton-row{display:grid;grid-template-columns:4% 10% 12% 10% 22% 10% 12% 10% 10%;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid #ccdaea;height:42px}
-.bm-booking-skeleton-row:nth-child(even){background:#edf3fa}
-.bm-booking-skeleton-row .bm-booking-skeleton-line:nth-child(3n){width:72%}
+.bm-booking-table.bm-booking-pending tbody tr:not(.bm-cell-skeleton-row){display:none!important}
 .bm-booking-modal-skeleton{padding:20px;background:#f6f9fd;min-height:180px}
 .bm-booking-modal-skeleton-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .bm-booking-modal-skeleton-panel{padding:18px;border-radius:8px;border:1px solid #d3e0ed;background:#fff}
@@ -147,7 +145,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
 .bm-booking-modal-skeleton-panel .bm-booking-skeleton-line:first-child{height:16px;width:42%}
 .bm-booking-modal-skeleton-panel .bm-booking-skeleton-line:last-child{width:55%}
 @media(prefers-reduced-motion:reduce){.bm-booking-skeleton-line{animation:none}}
-@media(max-width:700px){.bm-booking-modal-skeleton-grid{grid-template-columns:1fr}.bm-booking-skeleton-row{min-width:1000px}}
+@media(max-width:700px){.bm-booking-modal-skeleton-grid{grid-template-columns:1fr}}
 
 /* Centre every booking dialog within the available viewport. */
 #bmBookingEditorModal.show,#actionBookingModal.show,#deleteBookingModal.show{
@@ -186,11 +184,12 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
     <section class="content pt-2">
         <div class="container-fluid">
             <div class="bm-booking-top">
-                <h1>{{ $title }}</h1>
+                <h1>Plot Management</h1>
                 <div class="d-none d-md-block">
                     <a href="{{ route('dashboard') }}">Dashboard</a> <span class="text-muted mx-1">/</span> {{ $title }}
                 </div>
             </div>
+            @include('admin.booking.partials.workspace-tabs',['activeBookingTab'=>'sale'])
             <div class="bm-booking-summary">
                 <div><div class="bm-booking-summary-label">TOTAL ACTIVE SALE AMOUNT</div>
                     <div class="bm-booking-summary-amount">{{ Setting::formatAmount($totalSaleAmount) }}</div></div>
@@ -198,7 +197,11 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
             </div>
             <div class="bm-booking-card" id="bmBookingCard">
                 <div class="bm-booking-toolbar">
-                    <div id="bmBookingExports" class="bm-booking-actions"></div>
+                    <div id="bmBookingExports" class="bm-booking-actions">
+                        <div class="dt-buttons bm-booking-export-placeholder" aria-label="Loading export controls">
+                            @foreach(['Column Visibility','Copy','CSV','Excel','PDF','Print'] as $label)<button type="button" class="btn btn-sm" disabled>{{ $label }}</button>@endforeach
+                        </div>
+                    </div>
                     @can('view booking report')
                         @if(\App\Services\Booking\TransferSettlementStore::available())
                         <a href="{{ route('booking.transfer.settlements') }}" class="btn btn-outline-secondary btn-sm">Transfer Settlements</a>
@@ -209,14 +212,7 @@ body.bm-booking-list-page .content-wrapper.bm-booking-directory{height:var(--bm-
                     @endcan
                 </div>
                 <div class="bm-booking-table-scroll" id="bmBookingScroll" aria-busy="true">
-                    <div id="bmBookingTableSkeleton" class="bm-booking-skeleton" aria-label="Loading bookings">
-                        @for($s=0;$s<8;$s++)
-                        <div class="bm-booking-skeleton-row" aria-hidden="true">
-                            @for($col=0;$col<9;$col++)<span class="bm-booking-skeleton-line"></span>@endfor
-                        </div>
-                        @endfor
-                    </div>
-                                <table id="bmBookingTable" class="table table-bordered table-striped bm-booking-table">
+                                <table id="bmBookingTable" class="table table-bordered table-striped bm-booking-table bm-booking-pending">
                                     @php
 $customColumnsAll=\App\Services\Booking\CustomFields::fields((int)getSelectedTown());
 $customColumns=$customColumnsAll->filter(fn($f)=>!empty($f->settings['list']));
@@ -240,6 +236,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                                         </tr>
                                     </thead>
                                     <tbody>
+                                        @include('admin.partials.table-skeleton-rows',['rowCount'=>10,'columnWidths'=>array_merge([45,70,68,55,80,65,60,58,58],array_fill(0,$customColumns->count(),65),auth()->user()->canAny(['read booking','update booking','delete booking','finance plot-receipt create'])?[45]:[])])
                                         @foreach ($data as $i)
                                             @foreach(($ownershipHistories ?? collect())->get($i->id, collect()) as $ownership)
                                                 @php
@@ -341,7 +338,6 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                                                                     data-booking-modal-title="Edit Booking" title="Edit Booking" aria-label="Edit Booking">
                                                                     <i class="fas fa-pen fa-xs"></i>
                                                                 </a>
-                                                                <a href="{{ route('booking.edit',['id'=>$i->id]) }}#payment-schedule" class="btn btn-xs ml-1 btn-outline-success bm-booking-modal-launch" data-booking-modal-title="Edit Booking" title="Payment Schedule"><i class="fas fa-calendar-alt fa-xs"></i></a>
                                                                 @if (Setting::is_schedule($i->id) >= 2)
                                                                     <a href="{{ route('booking.plot.file-transfer', ['id' => $i->id]) }}"
                                                                         class="btn btn-xs ml-1 btn-warning btn-file-transfer bm-booking-modal-launch" data-booking-modal-title="File Transfer"
@@ -363,11 +359,6 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                                                                 @endif
                                                             @endcan
 
-                                                            @if(config('booking.lifecycle_enabled',false) && $i->lifecycle_status==='approved' && (int)$i->cancel_status===0 && $i->status==='active')
-                                                            @can('finance plot-receipt create')
-                                                            <button type="button" class="btn btn-xs btn-outline-primary bm-final-receipt" data-id="{{ $i->id }}" data-customer-id="{{ $i->customer_id }}" data-state-url="{{ route('booking.final.payment-state',$i->id) }}" data-post-url="{{ route('booking.final.receipt',$i->id) }}" data-blue-action-label="Installment Receipt" title="Installment Receipt"><i class="fas fa-money-bill"></i></button>
-                                                            @endcan
-                                                            @endif
                                                             @can('delete booking')
                                                                 <!-- Delete Button -->
                                                                 <button class="btn btn-xs ml-1 btn-danger btn-delete-booking" title="Delete Booking" aria-label="Delete Booking" data-blue-action-label="Delete Booking"
@@ -378,6 +369,12 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                                                             @endcan
 
                                                         @endif
+                                                            @if((string)$i->cancel_status==='1' && $i->cancel_posted_at
+                                                                && config('correspondence.enabled',false) && Route::has('correspondence.notices.cancellation')
+                                                                && auth()->user()->can('read plot') && auth()->user()->can('view booking report')
+                                                                && auth()->user()->can('correspondence notice view') && auth()->user()->can('correspondence notice generate'))
+                                                            <a href="{{ route('correspondence.notices.cancellation',['booking'=>$i->id]) }}" class="btn btn-xs btn-outline-primary" title="Cancellation Notice" data-blue-action-label="Cancellation Notice"><i class="fas fa-file-alt"></i></a>
+                                                            @endif
                                                         </div>
                                                     </td>
                                                 @endcanany
@@ -392,7 +389,7 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                         <select id="bmBookingLength" class="form-control form-control-sm" style="width:72px" aria-label="Rows per page"><option>10</option><option selected>25</option><option>50</option><option>100</option></select>
                         <button id="bmBookingReset" class="btn btn-outline-secondary btn-sm" type="button">Reset filters</button>
                     </div>
-                    <div id="bmBookingPager" class="bm-booking-pager" aria-label="Booking pagination"></div>
+                    <div id="bmBookingPager" class="bm-booking-pager" aria-label="Booking pagination"><button disabled type="button">1</button></div>
                 </div>
             </div>
         </div>
@@ -430,22 +427,6 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
             </div>
         </div>
     </div>
-    <div class="modal fade" id="finalReceiptModal" tabindex="-1" role="dialog" aria-label="Installment receipt"><div class="modal-dialog modal-xl"><div class="modal-content">
-    <div class="modal-header"><h5 class="modal-title">Installment Receipt (PPR)</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
-    <form id="finalReceiptForm" novalidate>@csrf
-    <div class="modal-body">
-    <div class="row mb-2"><div class="col-md-4">Sale: <strong data-sale></strong></div><div class="col-md-4">Verified paid: <strong data-paid></strong></div><div class="col-md-4">Outstanding: <strong data-outstanding></strong></div></div>
-    <input type="hidden" name="request_key">
-    <div class="row">
-    <div class="col-md-3 form-group"><label>Method</label><select name="method" class="form-control"><option value="cash">Cash</option><option value="online">Verified Online</option><option value="cheque">Cleared Cheque</option></select></div>
-    <div class="col-md-3 form-group"><label>Amount</label><input name="amount" type="number" min="0.01" step="0.01" required class="form-control"></div>
-    <div class="col-md-3 form-group"><label>Outstanding after receipt</label><input readonly class="form-control" data-after></div>
-    <div class="col-md-3 form-group"><label>Date</label><input name="date" type="date" max="{{ now()->toDateString() }}" value="{{ now()->toDateString() }}" required class="form-control"></div>
-    <div class="col-md-6 form-group" data-source-group hidden><label>Verified source</label><select name="instrument_id" class="form-control" disabled></select></div>
-    <div class="col-md-6 form-group"><label>Reason / reference</label><input name="reason" maxlength="300" required class="form-control"></div>
-    </div><div class="text-danger" role="alert" data-error></div>
-    </div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button><button type="submit" class="btn btn-primary" disabled>Post receipt</button></div>
-    </form></div></div></div>
     <!-- Delete Confirmation Modal -->
     <div class="modal fade" id="deleteBookingModal" tabindex="-1" role="dialog" aria-labelledby="deleteBookingModalLabel"
         aria-hidden="true">
@@ -617,52 +598,6 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
     <script src="{{ asset('js/booking-cancellation.js') }}?v=1"></script>
     <script>
 
-    $(function(){
-        const $f=$('#finalReceiptForm'),$modal=$('#finalReceiptModal'),$source=$f.find('[name=instrument_id]'),$button=$f.find('[type=submit]');
-        let state=null,request=null,sourceRequest=null,saving=false;
-        function preview(){
-            const method=$f.find('[name=method]').val(),item=$source.find(':selected').data('item');
-            const outstanding=state?Number(state.outstanding):0,amount=Number($f.find('[name=amount]').val())||0;
-            const max=method==='cash'?outstanding:item?Math.min(outstanding,Number(item.remaining_amount)):0;
-            $f.find('[name=amount]').attr('max',max.toFixed(2));
-            $f.find('[data-after]').val((outstanding-amount).toFixed(2));
-            $button.prop('disabled',saving||!state||state.pending>0||state.cancelled||max<=0||amount>max);
-        }
-        $(document).on('click','.bm-final-receipt',function(){
-            if(saving)return;
-            if(request)request.abort();if(sourceRequest)sourceRequest.abort();
-            state=null;$f[0].reset();$f.attr('action',$(this).attr('data-post-url'));$f.attr('data-customer-id',$(this).attr('data-customer-id'));
-            $f.find('[name=request_key]').val(crypto.randomUUID());
-            $f.find('[data-error]').text('');$f.find('[data-sale],[data-paid],[data-outstanding]').text('Loading...');
-            $source.empty().prop('disabled',true).prop('required',false);$f.find('[data-source-group]').prop('hidden',true);
-            preview();$modal.modal('show');
-            const req=$.getJSON($(this).attr('data-state-url'));request=req;
-            req.done(function(data){if(request!==req)return;state=data;$f.find('[data-sale]').text(data.sale);$f.find('[data-paid]').text(data.paid);$f.find('[data-outstanding]').text(data.outstanding);if(data.pending)$f.find('[data-error]').text('Resolve pending receipts first.');preview();})
-            .fail(function(xhr,status){if(status!=='abort'&&request===req)$f.find('[data-error]').text(xhr.responseJSON?.message||'Unable to reconcile booking.');});
-        });
-        $f.on('input change','[name=amount],[name=instrument_id]',preview);
-        $f.on('change','[name=method]',function(){
-            if(sourceRequest)sourceRequest.abort();
-            const method=this.value;
-            $source.empty().prop('disabled',true).prop('required',false);$f.find('[data-source-group]').prop('hidden',method==='cash');preview();
-            if(method==='cash')return;
-            const req=$.getJSON(@json(route('finance.voucher.passed_sources')),{method:method,direction:'receipt',voucher_series:'PPR',customer_id:$f.attr('data-customer-id')});sourceRequest=req;
-            req.done(function(result){if(sourceRequest!==req)return;$source.append($('<option>',{value:'',text:'Select verified source'}));$.each(result.data||[],function(i,item){$source.append($('<option>',{value:item.id,text:item.reference+' — '+item.remaining_amount+' — '+item.bank}).data('item',item));});$source.prop('disabled',false).prop('required',true);preview();})
-            .fail(function(xhr,status){if(status!=='abort'&&sourceRequest===req)$f.find('[data-error]').text(xhr.responseJSON?.message||'Unable to load verified sources.');});
-        });
-        $f.on('submit',function(e){
-            e.preventDefault();if(saving||$button.prop('disabled')||!$.blueUiFeedback.validate($f))return;
-            saving=true;preview();
-            $.blueUiFeedback.confirm({title:'Post this installment receipt?',confirmText:'Yes, Post'}).then(function(ok){
-            if(!ok){saving=false;preview();return;}
-            $.ajax({url:$f.attr('action'),type:'POST',data:$f.serialize(),dataType:'json',headers:{Accept:'application/json'}})
-            .done(function(result){$modal.modal('hide');$(document).trigger('bm-booking-refresh');$.blueUiFeedback.notify('success',result.message);})
-            .fail(function(xhr){$f.find('[data-error]').text(xhr.status>=500?'Receipt could not be confirmed. Refresh and check history before retrying.':xhr.responseJSON?.message||'Receipt could not be posted.');})
-            .always(function(){saving=false;preview();});
-            },function(){saving=false;preview();});
-        });
-    });
-
     $(function () {
         if (!$.fn.DataTable || !$('#bmBookingTable').length) return;
         const tableOptions = {
@@ -689,10 +624,13 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                 if(cells.length===ids.length)indexes.forEach(i=>this.appendChild(cells[i]));
             });
         }
+        $('#bmBookingTable tbody .bm-cell-skeleton-row').remove();
+        $('#bmBookingTable').removeClass('bm-booking-pending');
         arrangeColumns($('#bmBookingTable'));
         let table = $('#bmBookingTable').DataTable(tableOptions);
         const initialDateIndex=table.columns().header().toArray().findIndex(th=>th.dataset.columnKey==='date');
         if(initialDateIndex>=0)table.order([[initialDateIndex,'desc']]).draw();
+        $('#bmBookingExports .bm-booking-export-placeholder').remove();
         table.buttons().container().appendTo('#bmBookingExports');
         // Column Visibility follows Users: one clear checkbox menu, without DataTables' clipped floating collection.
         const $visibilityButton=$('<button>',{type:'button',id:'bmBookingColumns',
@@ -889,10 +827,13 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
             $('#bmBookingEditorFrame').removeAttr('src').css('height','440px');
             $('#bmBookingModalSkeleton').prop('hidden',true);
         });
+        let bookingRefreshInFlight=false,queuedBookingRefresh=null;
         function refreshBookingRows(rebuild){
+            if(bookingRefreshInFlight){queuedBookingRefresh=queuedBookingRefresh===true||rebuild===true;return;}
+            bookingRefreshInFlight=true;
             const $scroll=$('#bmBookingScroll');
             $scroll.attr('aria-busy','true');
-            $('#bmBookingTableSkeleton').prop('hidden',false);
+            const finishSkeleton=$.blueTableSkeleton.begin($('#bmBookingTable tbody'),{directory:true,rows:10});
             if($.blueActionMenu)$.blueActionMenu.close();
             $.ajax({url:window.location.href,method:'GET',dataType:'html'})
                 .done(function(html){
@@ -901,6 +842,9 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                         $.blueUiFeedback.notify('error','Could not refresh bookings. Please refresh manually.');
                         return;
                     }
+                    fresh.find('#bmBookingTable tbody .bm-cell-skeleton-row').remove();
+                    fresh.find('#bmBookingTable').removeClass('bm-booking-pending');
+                    finishSkeleton();
                     arrangeColumns(fresh.find('#bmBookingTable'));
                     const $newRows=fresh.find('#bmBookingTable tbody tr');
                     if(rebuild===true){
@@ -918,9 +862,11 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                         $('#bookingCustomColumns .modal-body').html(fresh.find('#bookingCustomColumns .modal-body').html());
                         syncCustomOptions($('#bmCustomDefinitionForm'),'');
                     }else{
+                        const previousPage=table.page();
                         table.clear();
                         if($newRows.length)table.rows.add($newRows);
-                        table.page('first').draw();
+                        table.draw(false);
+                        table.page(Math.min(previousPage,Math.max(0,table.page.info().pages-1))).draw('page');
                     }
                     const $summary=fresh.find('.bm-booking-summary-amount').first();
                     if($summary.length)$('.bm-booking-summary-amount').text($summary.text());
@@ -928,7 +874,9 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
                     $.blueUiFeedback.notify('error','Could not refresh bookings. Please refresh manually.');
                 }).always(function(){
                     $scroll.attr('aria-busy','false');
-                    $('#bmBookingTableSkeleton').prop('hidden',true);
+                    finishSkeleton();
+                    bookingRefreshInFlight=false;
+                    if(queuedBookingRefresh!==null){const queued=queuedBookingRefresh;queuedBookingRefresh=null;refreshBookingRows(queued);}
                 });
         }
         $(document).on('bm-booking-refresh',refreshBookingRows);
@@ -1051,11 +999,9 @@ $customValues=\App\Services\Booking\CustomFields::values($data->pluck('id')->all
             $('#bmBookingLength').val('25');
         });
         renderFooter();
-        $('#bmBookingTableSkeleton').prop('hidden',true);
         $('#bmBookingScroll').attr('aria-busy','false');
     });
     </script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>
 
         $(document).ready(function () {

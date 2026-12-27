@@ -14,6 +14,8 @@ return [
     |
     */
 
+    'notice_sms'=>['enabled'=>'0','account_sid'=>null,'auth_token'=>null,'from'=>null],
+
     'mailgun' => [
         'domain' => env('MAILGUN_DOMAIN'),
         'secret' => env('MAILGUN_SECRET'),

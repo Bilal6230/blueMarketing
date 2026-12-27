@@ -37,7 +37,7 @@
         $countdownVisible = $clock['late_completed'] || ($clock['remaining_seconds'] !== null && $clock['remaining_seconds'] <= 86400);
       @endphp
       <tr @if((string)request()->query('highlight_task') === (string)$task->id) style="background:#fff3cd;box-shadow:inset 4px 0 #d97706" @endif data-edit-url="{{ route('employee-tasks.update',$task) }}"
-          data-status-url="{{ route('employee-tasks.status',$task) }}"
+          data-status-url="{{ route('employee-tasks.status',$task) }}" data-collaboration-url="{{ route('employee-tasks.collaboration.show',$task) }}"
           data-task-clock-row data-task-clock-id="{{ $task->id }}" data-task-clock-start="{{ $clock['timer_started_at'] }}"
           data-task-clock-deadline="{{ $clock['deadline_at'] }}" data-task-clock-tracked="{{ $clock['tracked_seconds'] }}"
           data-task-clock-final="{{ $finalized ? 1 : 0 }}" data-task-clock-completed="{{ $task->status==='completed' ? $task->completed_at?->toISOString() : '' }}" data-task-clock-status="{{ $statusLabel }}"
@@ -77,6 +77,7 @@
           <div class="bm-task-action-source">
               @if(!$finalized && $assignedHere)<button type="button" class="dropdown-item" data-task-timer><i class="fas fa-clock mr-2"></i> Work timer</button>@endif
               <button type="button" class="dropdown-item" data-task-view><i class="fas fa-eye mr-2"></i> View task</button>
+              <button type="button" class="dropdown-item" data-task-collaboration><i class="fas fa-list-check mr-2"></i> Checklist, comments &amp; evidence</button>
               @if($canUpdateRow && !in_array($task->status,['completed','cancelled']) && !$task->timer_started_at)<button type="button" class="dropdown-item" data-task-edit><i class="fas fa-edit mr-2"></i> Edit task</button>@endif
               @if(count($statusOptions))<button type="button" class="dropdown-item" data-task-status><i class="fas fa-check-circle mr-2"></i> Update status</button>@endif
               @if($canDeleteRow && !in_array($task->status,['completed','cancelled']) && !$task->timer_started_at && empty($task->execution_history))
@@ -96,7 +97,7 @@
 <div class="modal-dialog modal-dialog-centered modal-lg" role="document"><div class="modal-content">
   <div class="modal-header"><h5 class="modal-title" id="bm-task-editor-title" data-editor-title>New Employee Task</h5>
     <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
-  <form action="{{ route('employee-tasks.store') }}" method="POST" data-task-editor-form data-ajax="off" novalidate>@csrf
+  <form action="{{ route('employee-tasks.store') }}" method="POST" enctype="multipart/form-data" data-task-editor-form data-ajax="off" novalidate>@csrf
     <input type="hidden" name="_method" value="POST">
     <div class="modal-body">
       <div class="bm-task-error" role="alert"></div>
@@ -135,7 +136,8 @@
           @endforeach
         </select></div>
         <div class="form-group"><label>Completion / Rework note</label><textarea name="completion_note" class="form-control" rows="3" maxlength="2000" placeholder="Required for completion and rework"></textarea></div>
-        <div class="form-group"><label>Completion evidence reference</label><textarea name="proof" class="form-control" maxlength="2000" rows="2"></textarea></div>
+        <div class="form-group"><label>Completion evidence reference</label><textarea name="proof" class="form-control" maxlength="2000" rows="2"></textarea><small class="form-text text-muted">Enter a reference or upload a photo/PDF when completing the task.</small></div>
+        <div class="form-group" data-task-evidence-input><label for="task-evidence-file">Completion evidence file</label><input type="file" id="task-evidence-file" name="evidence_file" accept=".jpg,.jpeg,.png,.webp,.pdf" class="form-control"><small class="form-text text-muted">JPG, PNG, WebP or PDF, maximum 5 MB; available only to authorized task participants.</small></div>
         <div class="form-group"><label>Delay reason (required for overdue completion)</label><textarea name="delay_reason" class="form-control" maxlength="2000" rows="2"></textarea></div>
       </div>
       <div data-editor-section="timer" hidden>
@@ -184,6 +186,7 @@
   <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Close</button></div>
  </div></div>
 </div>
+@include('admin.employee-tasks.collaboration-modal')
 @if($canConfigureTeams ?? false)
 <div class="modal fade" id="bm-task-teams" tabindex="-1" role="dialog" aria-labelledby="bm-task-team-title" aria-hidden="true">
  <div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content">
@@ -221,6 +224,7 @@
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
 <script src="{{ asset('js/employee-task-clock.js') }}?v=2"></script>
-<script src="{{ asset('js/blue-repeat-directory.js') }}?v=18"></script>
+<script src="{{ asset('js/blue-repeat-directory.js') }}?v=19"></script>
+<script src="{{ asset('js/employee-task-collaboration.js') }}?v=1"></script>
 @if($canConfigureTeams ?? false)<script src="{{ asset('js/employee-task-teams.js') }}?v=2"></script>@endif
 @endpush

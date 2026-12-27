@@ -241,7 +241,7 @@
                                     <div class="tab-pane" id="settings">
                                         <div class="d-flex justify-content-between align-items-center mb-3">
                                             <h6 class="mb-0">Customer proposals</h6>
-                                            <a class="btn btn-outline-primary btn-sm" href="{{ route('booking.proposals.index',['customer'=>$data->id]) }}">Manage proposals</a>
+                                            <a class="btn btn-outline-primary btn-sm" href="{{ route('booking.workspace',['tab'=>'proposal','customer'=>$data->id]) }}">Manage proposals</a>
                                         </div>
                                         <div class="table-responsive"><table class="table table-sm table-bordered">
                                             <thead><tr><th>Proposal / revision</th><th>Plot</th><th>Validity</th><th>Total</th><th>Status</th><th>Document</th></tr></thead>

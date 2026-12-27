@@ -133,6 +133,87 @@ final class MobileEmployeeWorkflowTest extends TestCase
         $this->patchJson(self::BASE.'tasks/1/status',['project_id'=>1,'status'=>'cancelled'])->assertUnprocessable();
     }
 
+    public function test_task_collaboration_is_scoped_and_append_only_across_web_and_mobile(): void
+    {
+        $url='/admin/employee-tasks/1/collaboration';
+        $this->actingAs($this->manager,'web')->withCredentials()->withCookie('selected_action','1');
+        $this->getJson($url)->assertOk()->assertJsonPath('can_configure',true);
+        $item=$this->postJson($url,['action'=>'add','title'=>'Inspect plot'])
+            ->assertOk()->assertJsonPath('data.checklist.0.title','Inspect plot')->json('data.checklist.0.id');
+        $this->postJson($url,['action'=>'reminders','minutes'=>[60]])->assertOk()->assertJsonPath('data.reminder_minutes',[60]);
+        $this->postJson($url,['action'=>'comment','text'=>'Please confirm.'])->assertOk();
+        $this->authenticate();
+        $api=self::BASE.'tasks/1/collaboration';
+        $this->postJson($api,['project_id'=>1,'action'=>'toggle','item_id'=>$item,'done'=>true])->assertOk()->assertJsonPath('data.checklist.0.done',true);
+        $this->postJson($api,['project_id'=>1,'action'=>'comment','text'=>'Done, thank you.'])->assertOk()->assertJsonCount(2,'data.comments');
+        $this->postJson($api,['project_id'=>1,'action'=>'remove','item_id'=>$item])->assertForbidden();
+        $this->postJson($api,['project_id'=>1,'action'=>'reminders','minutes'=>[]])->assertForbidden();
+        $this->postJson($api,['project_id'=>1,'action'=>'toggle','item_id'=>$item,'done'=>true])->assertOk();
+        $this->assertCount(5,EmployeeTask::find(1)->execution_history);
+        $this->getJson(self::BASE.'tasks/1?project_id=1')->assertOk()->assertJsonPath('data.collaboration.comments.1.text','Done, thank you.');
+        $this->postJson(self::BASE.'tasks/2/collaboration',['project_id'=>1,'action'=>'comment','text'=>'Denied'])->assertNotFound();
+        $this->actingAs($this->manager,'web');
+        $this->postJson($url,['action'=>'remove','item_id'=>$item])->assertOk()->assertJsonCount(0,'data.checklist')->assertJsonCount(4,'data.changes');
+        DB::table('pending_updates')->update(['status'=>'rejected']);
+        $this->getJson($url)->assertForbidden();
+        $this->postJson($url,['action'=>'comment','text'=>'Denied'])->assertForbidden();
+        $this->assertCount(6,EmployeeTask::find(1)->execution_history);
+    }
+
+    public function test_task_evidence_upload_is_private_and_atomic_with_status(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $disk=\Illuminate\Support\Facades\Storage::disk('local');
+        $this->actingAs($this->actor,'web')->withCredentials()->withCookie('selected_action','1');
+        $url='/admin/employee-tasks/1/status';
+        $file=fn()=>\Illuminate\Http\UploadedFile::fake()->createWithContent('evidence.pdf',"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF");
+        $this->post($url,['_method'=>'PATCH','status'=>'completed','evidence_file'=>$file()],['Accept'=>'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('completion_note');
+        $this->assertSame([],$disk->allFiles());
+        $this->post($url,['_method'=>'PATCH','status'=>'completed','completion_note'=>'Done','delay_reason'=>'Late',
+            'evidence_file'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('malicious.svg','<svg/>')],['Accept'=>'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('evidence_file');
+        $this->post($url,['_method'=>'PATCH','status'=>'completed','completion_note'=>'Done','delay_reason'=>'Late','evidence_file'=>$file()],['Accept'=>'application/json'])->assertOk();
+        $task=EmployeeTask::findOrFail(1);
+        $id=$task->execution_history[0]['details']['evidence_file']['id'];
+        $this->assertCount(1,$disk->allFiles());
+        $disk->assertExists(\App\Support\Crm\TaskCollaboration::evidencePath($task,$id));
+        $download='/admin/employee-tasks/1/evidence/'.$id;
+        $this->get($download)->assertOk()->assertDownload('evidence.pdf');
+        $this->get('/admin/employee-tasks/4/evidence/'.$id)->assertNotFound();
+        $this->actingAs($this->manager,'web');
+        $this->get($download)->assertOk();
+        DB::table('pending_updates')->update(['status'=>'rejected']);
+        $this->get($download)->assertForbidden();
+        $this->authenticate();
+        $this->getJson(self::BASE.'tasks/1?project_id=1')->assertOk()->assertJsonPath('data.collaboration.evidence.0.name','evidence.pdf');
+        $this->get(self::BASE.'tasks/1/evidence/'.$id.'?project_id=1')->assertOk()->assertDownload('evidence.pdf');
+    }
+
+    public function test_task_deadline_scheduler_deduplicates_and_uses_authorized_recipients(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-27 10:00:00',config('app.timezone')));
+        DB::table('employee_tasks')->update(['status'=>'cancelled']);
+        DB::table('employee_tasks')->where('id',1)->update(['status'=>'pending','due_date'=>'2026-12-27']);
+        $service=app(\App\Support\Crm\TaskDeadlineReminders::class);
+        $this->assertSame(2,$service->scan());
+        $this->assertSame(0,$service->scan());
+        $this->assertDatabaseCount('notifications',2);
+        $this->authenticate();
+        $this->getJson(self::BASE.'notifications?project_id=1')->assertOk()->assertJsonPath('data.0.event','task.reminder');
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-27 23:30:00',config('app.timezone')));
+        $this->assertSame(2,$service->scan());$this->assertSame(0,$service->scan());
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-28 00:01:00',config('app.timezone')));
+        $this->assertSame(1,$service->scan());$this->assertSame(0,$service->scan());
+        $this->assertDatabaseCount('notifications',5);
+        $this->authenticate($this->manager);
+        $this->getJson(self::BASE.'notifications?project_id=1')->assertOk()->assertJsonFragment(['event'=>'task.overdue']);
+        DB::table('pending_updates')->update(['status'=>'rejected']);
+        $this->getJson(self::BASE.'notifications?project_id=1')->assertOk()->assertJsonCount(0,'data');
+        $this->assertSame(0,$service->scan());
+        $this->travelBack();
+    }
+
     public function test_web_and_mobile_task_action_and_inbox_parity(): void
     {
         // A web assignment already exists in the same database inbox.

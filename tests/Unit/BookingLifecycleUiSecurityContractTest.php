@@ -9,7 +9,7 @@ final class BookingLifecycleUiSecurityContractTest extends TestCase
     public function test_lifecycle_endpoints_require_shared_project_guard(): void
     {
         $controller=file_get_contents(dirname(__DIR__,2).'/app/Http/Controllers/BookingController.php');
-        foreach(['draftDirectory','draftTransition','draftAdvance','updateDraft','draftBankAttribution','finalReceipt','finalRefund','finalPaymentState','bookingHistory'] as $method){
+        foreach(['draftDirectory','draftTransition','draftAdvance','updateDraft','draftBankAttribution','finalRefund','finalPaymentState','bookingHistory'] as $method){
             $start=strpos($controller,'public function '.$method.'(');
             self::assertNotFalse($start);
             self::assertStringContainsString('$this->authorizeLifecycleProject($request);',substr($controller,$start,600));

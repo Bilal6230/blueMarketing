@@ -147,7 +147,7 @@ $(function(){
  function invalidateCompose(){if(generated)return;approvedPayload=null;$('#noticeIssue').prop('disabled',true);setDocuments([],false);resultBox.empty();}
  function composeRequest(payload){return $.ajax({url:root.data('compose'),method:'POST',contentType:'application/json',dataType:'json',headers:{Accept:'application/json','X-CSRF-TOKEN':root.data('csrf')},data:JSON.stringify(payload)});}
  function payload(){return {...composeContext,body_html:body.summernote('code'),subject:$('#noticeSubject').val(),category:$('#noticeCategory').val(),deadline:$('#noticeIssueDeadline').val()||null,request_key:composeKey};}
- function lockCompose(state){composeBusy=state;$('#noticeActualPreview,#noticeTemplate,#noticeSubject,#noticeCategory,#noticeIssueDeadline,#noticeTag,#noticeRTL,#noticeLTR').prop('disabled',state||generated);$('#noticeIssue').prop('disabled',state||generated||!approvedPayload);$('#noticeCategory').prop('disabled',state||generated||composeContext?.mode==='general');body.summernote(state||generated?'disable':'enable');}
+ function lockCompose(state){composeBusy=state;$('#noticeActualPreview,#noticeTemplate,#noticeSubject,#noticeCategory,#noticeIssueDeadline,#noticeTag,#noticeRTL,#noticeLTR').prop('disabled',state||generated);$('#noticeIssue').prop('disabled',state||generated||!approvedPayload);$('#noticeCategory').prop('disabled',state||generated);body.summernote(state||generated?'disable':'enable');}
  $('#noticeCompose').on('click',async()=>{
   if(busy||validating||!selected.size||selected.size>150)return;
   generated=false;printSettings.prop('hidden',true);$('#noticePdfLink').empty();composeContext={...params(),booking_ids:[...selected]};composeKey=crypto.randomUUID();
@@ -162,7 +162,7 @@ $(function(){
  });
  $('#noticeTemplate').on('change',async function(){
   if(!this.value)return;invalidateCompose();lockCompose(true);
-  try{const t=await $.getJSON(root.data('templates').replace(/\/$/,'')+'/'+encodeURIComponent(this.value));body.summernote('code',t.body_html);$('#noticeSubject').val(t.name);}
+  try{const t=await $.getJSON(root.data('templates').replace(/\/$/,'')+'/'+encodeURIComponent(this.value));const cat=t.category==='Final Notice'?'Final Warning':t.category;if(cat==='Cancellation Notice'){notify('Open Cancellation Notice from a recorded cancelled Plot Sale.');this.value='';return;}if(!$('#noticeCategory option').toArray().some(o=>o.value===cat)&&['Possession Notice','Development Charges Notice','Second Reminder','First Notice','Final Warning'].includes(cat)){notify('Choose the matching notice audience before using this template.');this.value='';return;}body.summernote('code',t.body_html);$('#noticeSubject').val(t.name);if($('#noticeCategory option').toArray().some(o=>o.value===cat))$('#noticeCategory').val(cat);updateComposeCategory();}
   catch(e){notify(e.responseJSON?.message||'Unable to load template.');}
   finally{lockCompose(false);}
  });
@@ -171,7 +171,7 @@ $(function(){
   const general=composeContext.mode==='general';
   const picker=$('#noticeCategory').empty();
   categoryOptions.each(function(){
-   if((this.value==='General Circular')===general)picker.append($(this).clone());
+   if((['General Circular','Possession Notice','Development Charges Notice'].includes(this.value))===general)picker.append($(this).clone());
   });
   picker.val(general?'General Circular':'Payment Notice');
   updateComposeCategory();

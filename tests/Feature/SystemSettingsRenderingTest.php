@@ -122,6 +122,22 @@ final class SystemSettingsRenderingTest extends TestCase
         // A configured provider must not expose the floating icon to a role
         // without the explicit grant (even an otherwise omnipotent owner).
         (require database_path('migrations/2026_12_15_120000_create_service_integrations_table.php'))->up();
+        // Actual SMS integration GET/save/test endpoints, with fake
+        // credentials and a format-only test that cannot send a paid message.
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        $smsToken=str_repeat('b',32);
+        $sms=['enabled'=>'0','account_sid'=>'AC'.str_repeat('a',32),'auth_token'=>$smsToken,'from'=>'+12025550123'];
+        $this->postJson(route('setting.service-integrations.save',['key'=>'sms']),['revision'=>0,'values'=>$sms])->assertOk();
+        $record=\App\Models\ServiceIntegration::where('service','sms')->firstOrFail();
+        self::assertSame(1,$record->revision);
+        self::assertStringNotContainsString($smsToken,DB::table('service_integrations')->where('service','sms')->value('configuration'));
+        $this->getJson(route('setting.service-integrations.index'))->assertOk()->assertJsonMissingPath('services.sms.values.auth_token')
+            ->assertJsonPath('services.sms.present.auth_token',true);
+        $this->postJson(route('setting.service-integrations.test',['key'=>'sms']),['revision'=>1])->assertOk()
+            ->assertJsonPath('message','SMS settings format validated. No SMS was sent; provider delivery is not verified.');
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        $this->postJson(route('setting.service-integrations.save',['key'=>'sms']),['revision'=>1,'values'=>array_replace($sms,['account_sid'=>'AC'.str_repeat('c',32),'auth_token'=>''])])
+            ->assertUnprocessable()->assertJsonValidationErrors('auth_token');
         $service = \App\Models\ServiceIntegration::create([
             'service'=>'erp_assistant','configuration'=>['mode'=>'mock','enabled'=>true,'speech'=>'browser'],
             'revision'=>1,'created_by'=>$actor->id,'updated_by'=>$actor->id,'audit'=>[],

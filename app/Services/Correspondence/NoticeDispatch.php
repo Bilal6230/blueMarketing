@@ -31,6 +31,11 @@ final class NoticeDispatch
     $changes['courier']=$method==='Courier'?$courier:null;$changes['tracking']=$method==='Courier'?$tracking:null;
     $details=['method'=>$method,'courier'=>$changes['courier'],'tracking'=>$changes['tracking']];
    }
+   if($target==='Delivered'&&isset($input['delivery_date'])){
+    if($input['delivery_date']<($row->issue_date??''))throw ValidationException::withMessages(['delivery_date'=>'Delivery cannot precede issue date.']);
+    $details['delivery_date']=$input['delivery_date'];
+    $details['proof']=RegisterMetadata::attachments($input['proof']??[]);
+   }
    $events=json_decode($row->events??'[]',true,512,JSON_THROW_ON_ERROR);
    $events[]=['action'=>$target,'user_id'=>$actor,'created_at'=>now()->toDateTimeString(),'details'=>$details+['note'=>$input['note']??null]];
    $changes['events']=json_encode($events,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);

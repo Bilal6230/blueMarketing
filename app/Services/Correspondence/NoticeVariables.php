@@ -18,9 +18,11 @@ final class NoticeVariables
     {
         $query=(new NoticeAudience)->query($project)->where('b.id',$row['booking_id'])->where('p.id',$row['plot_id']);
         if($lock)$query->lockForUpdate();
-        $lead=$query->first(['c.id as customer_id','c.father_name','c.nic_number','c.home_address','c.office_address','c.first_name','c.last_name','c.mobile_number','c.phone_number']);
+        $columns=['c.id as customer_id','c.father_name','c.nic_number','c.home_address','c.office_address','c.first_name','c.last_name','c.mobile_number','c.phone_number'];
+        if(\Illuminate\Support\Facades\Schema::hasColumn('leads','email'))$columns[]='c.email';
+        $lead=$query->first($columns);
         if(!$lead)throw ValidationException::withMessages(['booking_id'=>'Recipient is no longer eligible.']);
-        return ['customer_id'=>(int)$lead->customer_id,'values'=>self::values($row,(array)$lead,$mode,$today,$deadline)];
+        return ['customer_id'=>(int)$lead->customer_id,'email'=>$lead->email??null,'values'=>self::values($row,(array)$lead,$mode,$today,$deadline)];
     }
 
     public static function values(array $row,array $lead,string $mode,string $today,?string $deadline=null):array

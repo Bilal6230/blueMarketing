@@ -99,6 +99,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middl
 
     Route::prefix('correspondence/notices')->middleware(['permission:read plot','permission:view booking report','permission:correspondence notice view'])->controller(\App\Http\Controllers\CorrespondenceNoticeController::class)->group(function(){
         Route::get('/', 'page')->middleware('permission:correspondence notice view')->name('correspondence.notices.page');
+        Route::get('cancellation/{booking}', 'cancellation')->whereNumber('booking')->middleware('permission:correspondence notice generate')->name('correspondence.notices.cancellation');
+        Route::post('cancellation/{booking}', 'generateCancellation')->whereNumber('booking')->middleware('permission:correspondence notice generate')->name('correspondence.notices.generateCancellation');
         Route::get('audience', 'audience')->middleware('permission:correspondence notice view')->name('correspondence.notices.audience');
         Route::post('selection', 'selection')->middleware('permission:correspondence notice generate')->name('correspondence.notices.selection');
         Route::post('variables', 'variables')->middleware('permission:correspondence notice generate')->name('correspondence.notices.variables');
@@ -107,6 +109,9 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middl
         Route::get('register', 'register')->middleware('permission:correspondence notice view')->name('correspondence.notices.register');
         Route::get('records', 'records')->middleware('permission:correspondence notice view')->name('correspondence.notices.records');
         Route::get('records/{id}', 'record')->middleware('permission:correspondence notice view')->whereNumber('id')->name('correspondence.notices.record');
+        Route::get('records/{id}/attachments/{attachment}', 'attachment')->whereNumber('id')->where('attachment','[a-f0-9]{32}');
+        Route::get('records/{id}/electronic', 'electronicReview')->middleware(['permission:correspondence notice dispatch','permission:correspondence notice print'])->whereNumber('id');
+        Route::post('records/{id}/electronic', 'electronicSend')->middleware(['permission:correspondence notice dispatch','permission:correspondence notice print','throttle:10,1'])->whereNumber('id');
         Route::post('records/{id}/dispatch', 'updateDispatchStatus')->middleware('permission:correspondence notice dispatch')->whereNumber('id')->name('correspondence.notices.dispatch');
         Route::get('records/{id}/pdf/{snapshot}', 'recordPdf')->middleware('permission:correspondence notice print')->whereNumber('id')->name('correspondence.notices.recordPdf');
         Route::post('print-batch', 'printBatch')->middleware('permission:correspondence notice print')->middleware('throttle:12,1')->name('correspondence.notices.printBatch');
@@ -122,6 +127,13 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middl
     Route::prefix('correspondence/letters')->middleware('permission:correspondence letter view')->controller(\App\Http\Controllers\CorrespondenceLetterController::class)->group(function(){
         Route::get('/', 'page')->middleware('permission:correspondence letter view')->name('correspondence.letters.page');
         Route::get('records', 'index')->middleware('permission:correspondence letter view');
+        Route::get('people', 'people')->middleware('permission:correspondence letter create|correspondence letter edit');
+        Route::get('inward', 'inwardIndex')->name('correspondence.letters.inward');
+        Route::get('inward/options', 'inwardOptions');
+        Route::post('inward', 'inwardStore')->middleware('permission:correspondence letter create');
+        Route::get('inward/{id}', 'inwardShow')->whereNumber('id');
+        Route::get('records/{id}/attachments/{attachment}', 'attachment')->whereNumber('id')->where('attachment','[a-f0-9]{32}');
+
         Route::get('categories', 'categories')->middleware('permission:correspondence letter view');
         Route::post('categories', 'category')->middleware('permission:correspondence category manage');
         Route::post('records', 'store')->middleware('permission:correspondence letter create');
@@ -183,8 +195,12 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middl
         Route::get('settings','configuration')->name('erp-assistant.settings')->middleware('permission:read setting');
         Route::post('settings','save')->name('erp-assistant.save')->middleware(['permission:update setting','throttle:10,1,erp-assistant-settings']);
     });
+    Route::get('reports/employee-tasks/{report?}', [\App\Http\Controllers\EmployeeTaskReportController::class, 'index'])->middleware('permission:read employee task')->name('report.employee-tasks.index');
     Route::get('employee-tasks/teams', [\App\Http\Controllers\TaskTeamController::class, 'index'])->middleware('permission:read employee task')->name('employee-tasks.teams.index');
     Route::post('employee-tasks/teams', [\App\Http\Controllers\TaskTeamController::class, 'store'])->middleware('permission:read employee task')->name('employee-tasks.teams.store');
+    Route::get('employee-tasks/{employeeTask}/collaboration', [\App\Http\Controllers\TaskCollaborationController::class, 'show'])->whereNumber('employeeTask')->middleware('permission:read employee task')->name('employee-tasks.collaboration.show');
+    Route::post('employee-tasks/{employeeTask}/collaboration', [\App\Http\Controllers\TaskCollaborationController::class, 'update'])->whereNumber('employeeTask')->middleware('permission:read employee task')->name('employee-tasks.collaboration.update');
+    Route::get('employee-tasks/{employeeTask}/evidence/{attachment}', [\App\Http\Controllers\TaskCollaborationController::class, 'evidence'])->whereNumber('employeeTask')->whereUuid('attachment')->middleware('permission:read employee task')->name('employee-tasks.evidence');
     Route::get('employee-tasks', [EmployeeTaskController::class, 'index'])->middleware('permission:read employee task')->name('employee-tasks.index');
     Route::post('employee-tasks', [EmployeeTaskController::class, 'store'])->middleware('permission:create employee task')->name('employee-tasks.store');
     Route::put('employee-tasks/{employeeTask}', [EmployeeTaskController::class, 'update'])->middleware('permission:update employee task')->name('employee-tasks.update');
@@ -298,8 +314,12 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middl
     Route::post('setting/employee-app-media/{slot}',[\App\Http\Controllers\EmployeeAppBrandingController::class,'media'])
         ->where('slot','logo|high|medium|normal|error')->middleware(['permission:update setting','throttle:20,1'])->name('setting.employee-app-media.save');
     Route::get('setting/service-integrations',[\App\Http\Controllers\ServiceIntegrationController::class,'index'])->middleware('permission:read setting')->name('setting.service-integrations.index');
-    Route::post('setting/service-integrations/{key}',[\App\Http\Controllers\ServiceIntegrationController::class,'save'])->where('key','smtp|pusher|whatsapp|recaptcha|meta|email_inbound|ai')->middleware(['permission:update setting','throttle:service-integration-save'])->name('setting.service-integrations.save');
-    Route::post('setting/service-integrations/{key}/test',[\App\Http\Controllers\ServiceIntegrationController::class,'test'])->where('key','smtp|pusher|whatsapp|recaptcha|meta|email_inbound|ai')->middleware(['permission:update setting','throttle:service-integration-test'])->name('setting.service-integrations.test');
+    Route::post('setting/service-integrations/{key}',[\App\Http\Controllers\ServiceIntegrationController::class,'save'])->where('key','smtp|pusher|whatsapp|recaptcha|meta|email_inbound|ai|sms')->middleware(['permission:update setting','throttle:service-integration-save'])->name('setting.service-integrations.save');
+    Route::post('setting/service-integrations/{key}/test',[\App\Http\Controllers\ServiceIntegrationController::class,'test'])->where('key','smtp|pusher|whatsapp|recaptcha|meta|email_inbound|ai|sms')->middleware(['permission:update setting','throttle:service-integration-test'])->name('setting.service-integrations.test');
+    Route::get('setting/notice-fine-types', [\App\Http\Controllers\NoticeFineMappingController::class, 'show'])
+        ->middleware('permission:read setting')->name('setting.notice-fine-types.show');
+    Route::post('setting/notice-fine-types', [\App\Http\Controllers\NoticeFineMappingController::class, 'save'])
+        ->middleware(['permission:update setting','throttle:20,1'])->name('setting.notice-fine-types.save');
     Route::controller(SettingController::class)->group(function () {
         Route::get('setting', 'index')->middleware(['permission:read setting'])->name('setting.index');
         Route::post('setting', 'store')->middleware(['permission:create setting'])->name('setting.store');
@@ -474,6 +494,13 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middl
         Route::post('approvals/leads/{pending}/approve', 'approvePendingAssignment')->name('approvals.leads.approve');
         Route::post('approvals/leads/{pending}/reject', 'rejectPendingAssignment')->name('approvals.leads.reject');
     });
+
+    Route::get('reports/crm-insights', [\App\Http\Controllers\CrmOperationalReportController::class,'index'])
+        ->middleware(['permission:read lead','permission:lead report'])->name('report.crm-insights.index');
+    Route::post('reports/crm-insights/target', [\App\Http\Controllers\CrmOperationalReportController::class,'target'])
+        ->middleware(['permission:read lead','permission:lead report','permission:update setting'])->name('report.crm-insights.target');
+    Route::post('reports/crm-insights/referral', [\App\Http\Controllers\CrmOperationalReportController::class,'referral'])
+        ->middleware(['permission:read lead','permission:lead report','permission:update setting','permission:update lead','permission:read dealer'])->name('report.crm-insights.referral');
 
     Route::controller(App\Http\Controllers\ReportController::class)->group(function () {
         Route::get('report/leads', 'index')->middleware(['permission:lead report'])->name('report.lead.index');
@@ -909,6 +936,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middl
         Route::post('booking/documents/{kind}/{id}','issue')->whereNumber('id')->name('booking.documents.issue');
     });
 
+    Route::get('booking/workspace', App\Http\Controllers\BookingWorkspaceController::class)->middleware('permission:read booking|read booking proposal')->name('booking.workspace');
+
     Route::controller(App\Http\Controllers\BookingProposalController::class)->middleware('permission:read booking proposal')->group(function () {
         Route::get('booking/proposals', 'index')->name('booking.proposals.index');
         Route::get('booking/proposals/create', 'editor')->middleware('permission:create booking proposal')->name('booking.proposals.create');
@@ -939,7 +968,6 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middl
         Route::get('booking/plot/file-transfer/{id}', 'fileTransfer')->middleware(['permission:read booking'])->name('booking.plot.file-transfer');
         Route::post('booking/plot/sale', 'store')->middleware(['permission:create booking'])->name('bookings.store');
         Route::get('booking/final/{id}/payment-state', 'finalPaymentState')->middleware(['permission:read booking'])->name('booking.final.payment-state');
-        Route::post('booking/final/{id}/receipt', 'finalReceipt')->middleware(['permission:read booking'])->name('booking.final.receipt');
         Route::post('booking/final/{id}/refund', 'finalRefund')->middleware(['permission:read booking'])->name('booking.final.refund');
         Route::post('booking/drafts/{id}/bank-attribution','draftBankAttribution')->middleware(['permission:read booking'])->name('booking.drafts.bank-attribution');
         Route::get('booking/drafts', 'draftDirectory')->middleware(['permission:read booking'])->name('booking.drafts');
@@ -956,10 +984,10 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middl
         Route::get('booking/price/update/{id}', 'legacyPriceRedirect')->middleware(['permission:update booking price'])->name('booking.price.update');
 
 
-        Route::get('booking/plot/schedule/{id}', 'scheduleForm')->middleware(['permission:read booking'])->name('booking.schedule.form');
-        Route::post('booking/plot/schedule/store', 'storePaymentSchedule')->middleware(['permission:update booking'])->name('payment_schedule.store');
-        Route::get('booking/plot/voucher/', 'cash_in')->middleware(['permission:read slip'])->name('payment_schedule.cash');
-        Route::any('booking/plot/voucher/update/{id}', 'updateCashIn')->name('payment_schedule.cash.update');
+        // Old bookmarks point to the one authorized PPR workspace, never to a second register.
+        Route::get('booking/plot/voucher/', 'legacyReceivePaymentRedirect')->middleware(['permission:finance plot-receipt view'])->name('payment_schedule.cash');
+        Route::get('finance/voucher/plot-receipt/legacy/{id}', 'legacyPprDetails')->whereNumber('id')->middleware('permission:finance plot-receipt view')->name('finance.voucher.plot-receipt.legacy.details');
+        Route::post('finance/voucher/plot-receipt/legacy/{id}', 'legacyPprUpdate')->whereNumber('id')->middleware('permission:finance plot-receipt view')->name('finance.voucher.plot-receipt.legacy.update');
         Route::get('booking/plot/voucher/print/{id}', 'printCashIn')->name('booking.customer.print');
         Route::get('extra_charge/', 'extraCharge')->name('payment_schedule.extra_charge');
         Route::get('finance/extra-charge/cash/{source}', 'extraChargeCashDetails')

@@ -4,7 +4,7 @@ $(function(){
  const fields=@json(collect(\App\Services\Configuration\ServiceIntegrations::fields())->map(fn($group)=>collect($group)->map(fn($f)=>['secret'=>$f[2]])->all())->all());
  const profiles=@json(\App\Services\Configuration\ServiceIntegrations::smtpProfiles());
  const aiProfiles=@json(\App\Services\Configuration\AiProvider::PROVIDERS);
- const titles={ai:'AI Integration',smtp:'Email / SMTP',pusher:'Pusher / Realtime',whatsapp:'WhatsApp Business',recaptcha:'Google reCAPTCHA',meta:'Meta Lead Integrations',email_inbound:'Email Inbound Adapter'};
+ const titles={ai:'AI Integration',smtp:'Email / SMTP',sms:'SMS / Twilio',pusher:'Pusher / Realtime',whatsapp:'WhatsApp Business',recaptcha:'Google reCAPTCHA',meta:'Meta Lead Integrations',email_inbound:'Email Inbound Adapter'};
  const writable=@json(auth()->user()->can('update setting'));
  const $modal=$('<div class="modal fade bm-user-modal" tabindex="-1" role="dialog" aria-labelledby="si-modal-title">').appendTo('body');
  const $dialog=$('<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">').appendTo($modal);
@@ -36,8 +36,8 @@ $(function(){
    $robinTab.text(assistantDisplayName+' Assistant');$('[data-assistant-summary-name]').text(assistantDisplayName);
    loaded=true;refreshRequired=false;$body.empty();$status.empty();
    Object.entries(states).forEach(([key,state],index)=>{
-    const ready=Object.values(state.present).every(Boolean),enabled=key!=='ai'||String(state.values.enabled)==='1';
-    const provider=key==='ai'?(aiProfiles[state.values.provider]||'—')+(state.values.model?' / '+state.values.model:''):key==='smtp'?(profiles[state.values.host]?.name||state.values.host||'—'):key==='pusher'?(state.values.cluster||'—'):key==='whatsapp'?(state.values.business_account_id||'—'):key==='meta'?(state.values.graph_version||'—'):'—';
+    const ready=Object.values(state.present).every(Boolean),enabled=!['ai','sms'].includes(key)||String(state.values.enabled)==='1';
+    const provider=key==='ai'?(aiProfiles[state.values.provider]||'—')+(state.values.model?' / '+state.values.model:''):key==='sms'?'Twilio':key==='smtp'?(profiles[state.values.host]?.name||state.values.host||'—'):key==='pusher'?(state.values.cluster||'—'):key==='whatsapp'?(state.values.business_account_id||'—'):key==='meta'?(state.values.graph_version||'—'):'—';
     const $tr=$('<tr>').attr('data-service',key);
     if(key==='ai'){
      const assistantMode=assistantState.unavailable?'unavailable':(assistantState.enabled===false?'disabled':assistantState.mode||'disabled'),robinReady=assistantMode==='mock'||(assistantMode==='live'&&assistantState.has_key);
@@ -98,7 +98,7 @@ $(function(){
    if(editing==='ai'&&name==='provider'){
     $input=$('<select class="form-control">').append($('<option value="">').text('Select AI provider'));
     Object.entries(aiProfiles).forEach(([k,label])=>$input.append($('<option>').val(k).text(label)));
-   }else if(editing==='ai'&&name==='enabled')$input=$('<select class="form-control">').append($('<option value="0">').text('Disabled'),$('<option value="1">').text('Enabled'));
+   }else if(['ai','sms'].includes(editing)&&name==='enabled')$input=$('<select class="form-control">').append($('<option value="0">').text('Disabled'),$('<option value="1">').text('Enabled'));
    else if(editing==='smtp'&&name==='host'){
     $input=$('<select class="form-control">').append($('<option value="">').text('Select email provider'));
     Object.entries(profiles).forEach(([h,p])=>$input.append($('<option>').val(h).text(p.name+' — '+h)));
@@ -122,6 +122,7 @@ $(function(){
    }
    $provider.on('change',()=>updateAi(false));updateAi(true);
   }
+  if(editing==='sms')$editor.append($('<p class="alert alert-info small">').text('Twilio account SID, auth token and approved sender number. Sending may incur charges. No SMS is sent by configuration validation. Enable only after confirming account and destination-country support.'));
   if(editing==='smtp'){
    const $host=$form.find('[name=host]'),$port=$form.find('[name=port]'),$user=$form.find('[name=username]'),$pass=$form.find('[name=password]');
    const $help=$('<div class="alert alert-info small mb-0">').appendTo($editor);

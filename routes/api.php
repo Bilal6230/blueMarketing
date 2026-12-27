@@ -90,6 +90,9 @@ Route::prefix('v1/mobile')->group(function () {
             Route::get('summary', [MobileTaskController::class, 'summary']);
             Route::get('{task}', [MobileTaskController::class, 'show'])->whereNumber('task');
             Route::patch('{task}/status', [MobileTaskController::class, 'status'])->whereNumber('task');
+            Route::post('{task}/collaboration', [MobileTaskController::class, 'collaboration'])->whereNumber('task');
+            Route::get('{task}/evidence/{attachment}', [MobileTaskController::class, 'evidence'])->whereNumber('task')->whereUuid('attachment')->name('mobile.tasks.evidence');
+
             Route::post('{task}/timer', [MobileTaskController::class, 'timer'])->whereNumber('task');
         });
 

@@ -34,12 +34,12 @@ final class TaskEnforcement
         if(in_array($next,['completed','rework'],true)&&trim((string)($data['completion_note']??''))==='')
             throw ValidationException::withMessages(['completion_note'=>'Enter a completion or rework note.']);
         if($next==='completed'){
-            if(trim((string)($data['proof']??''))==='')
-                throw ValidationException::withMessages(['proof'=>'Enter a work evidence reference.']);
+            if(trim((string)($data['proof']??''))===''&&empty($data['evidence_file']))
+                throw ValidationException::withMessages(['proof'=>'Enter a work evidence reference or attach a photo/PDF.']);
             if($task->due_date && $task->due_date->toDateString()<now()->toDateString()&&trim((string)($data['delay_reason']??''))==='')
                 throw ValidationException::withMessages(['delay_reason'=>'Explain the delay.']);
         }
-        self::append($task,$actor,'status',['from'=>$previous,'to'=>$next,'note'=>$data['completion_note']??null,'proof'=>$next==='completed'?($data['proof']??null):null,'delay_reason'=>$next==='completed'?($data['delay_reason']??null):null]);
+        self::append($task,$actor,'status',['from'=>$previous,'to'=>$next,'note'=>$data['completion_note']??null,'proof'=>$next==='completed'?($data['proof']??null):null,'delay_reason'=>$next==='completed'?($data['delay_reason']??null):null,'evidence_file'=>$next==='completed'?($data['evidence_file']??null):null]);
         $task->status=$next;$task->completion_note=$data['completion_note']??null;
         $task->completed_at=$next==='completed'?now():null;
         $task->save();

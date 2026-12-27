@@ -61,7 +61,7 @@
 @if($proposal->converted_booking_id)
 <div class="alert alert-success">Converted to draft booking ID {{ $proposal->converted_booking_id }}.
 @if(config('booking.lifecycle_enabled',false) && auth()->user()->can('read booking'))
-<a href="{{ route('booking.drafts') }}">Open Draft Bookings</a>
+<a href="{{ route('booking.workspace',['tab'=>'draft']) }}">Open Draft Bookings</a>
 @endif
 </div>
 @elseif(\App\Services\Booking\ProposalLifecycle::status($proposal)==='accepted' && (int)$history->last()->id===(int)$proposal->id && \App\Services\Booking\ProposalConversion::allowed(auth()->user()))

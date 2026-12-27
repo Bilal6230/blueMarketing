@@ -58,9 +58,23 @@ final class TemplateContent
     public static function defaults(): array
     {
         $start='<div dir="rtl" lang="ur" style="text-align:right;font-family:Noto Nastaliq Urdu, Jameel Noori Nastaleeq, serif;font-size:24px;line-height:2"><p>حوالہ نمبر: {Notice_No} | تاریخ: {Current_Date}</p><p>بنام: محترم {Customer_Name} ولد {Father_Name}</p>';
+        $en='<div dir="ltr" lang="en"><p>Reference: {Notice_No} | Date: {Current_Date}</p><p>Dear {Customer_Name},</p>';
+        $extra=[];
+        $templates=[
+            'first'=>['First Notice','Payment reminder','Please arrange payment of the verified outstanding amount of Rs. {Short_Amount} for plot {Plot_No} by {Due_Date}.','پلاٹ {Plot_No} کے واجب الادا {Short_Amount} روپے {Due_Date} تک ادا کریں۔'],
+            'second'=>['Second Reminder','Second payment reminder','This is a second reminder to settle the verified outstanding amount of Rs. {Short_Amount} for plot {Plot_No} by {Due_Date}. Please contact the office if you have already paid.','یہ دوسرا یاد دہانی کا نوٹس ہے۔ پلاٹ {Plot_No} کے واجب الادا {Short_Amount} روپے {Due_Date} تک جمع کروائیں۔ اگر ادائیگی ہو چکی ہے تو دفتر سے رابطہ کریں۔'],
+            'final_en'=>['Final Warning','Final payment warning','Please settle the verified outstanding amount of Rs. {Short_Amount} for plot {Plot_No} by {Due_Date}. Any further action will be subject to the applicable contract and approved policy.','پلاٹ {Plot_No} کے واجب الادا {Short_Amount} روپے {Due_Date} تک ادا کریں۔ مزید کارروائی معاہدے اور منظور شدہ پالیسی کے مطابق ہو گی۔'],
+            'possession'=>['Possession Notice','Possession information','Please contact the project office to confirm the possession requirements and eligibility for plot {Plot_No}. This letter does not establish possession eligibility.','پلاٹ {Plot_No} کے قبضے کی شرائط اور اہلیت کی تصدیق کے لیے دفتر سے رابطہ کریں۔ یہ خط قبضے کی اہلیت کی تصدیق نہیں ہے۔'],
+            'development'=>['Development Charges Notice','Development charges information','Please contact the project office for a verified development charge statement for plot {Plot_No} before making payment.','پلاٹ {Plot_No} کے ترقیاتی اخراجات کا تصدیق شدہ حساب حاصل کرنے کے لیے ادائیگی سے پہلے دفتر سے رابطہ کریں۔'],
+            'cancel'=>['Cancellation Notice','Booking cancellation confirmation','The cancellation of your booking for plot {Plot_No} is recorded. Please contact the project office for the authorized settlement statement.','پلاٹ {Plot_No} کی بکنگ کی منسوخی ریکارڈ ہو چکی ہے۔ منظور شدہ حساب کے لیے دفتر سے رابطہ کریں۔'],
+        ];
+        foreach($templates as $key=>[$category,$name,$english,$urdu]){
+            $extra[$key.'_en']=['name'=>$name.' (English)','category'=>$category,'language'=>'en','body_html'=>$en.'<p><strong>'.$name.'</strong></p><p>'.$english.'</p></div>'];
+            if(!in_array($key,['first','final_en'],true))$extra[$key.'_ur']=['name'=>$name.' (Urdu)','category'=>$category,'language'=>'ur','body_html'=>str_replace(' ولد {Father_Name}','',$start).'<p>'.$urdu.'</p></div>'];
+        }
         return [
             'overdue'=>['name'=>'Overdue Payment Notice (Urdu)','category'=>'First Notice','body_html'=>$start.'<p>شناختی کارڈ نمبر: {CNIC} | موبائل نمبر: {Phone_No}</p><p>پتہ: {Address}</p><p><strong>موضوع: بقایا جات کی ادائیگی کا نوٹس (پلاٹ {Plot_No}، بلاک {Block_Name})</strong></p><p>محترم جناب/محترمہ،</p><p>سوسائٹی کے ریکارڈ کے مطابق آپ نے پلاٹ نمبر {Plot_No} (سائز {Plot_Size}، بلاک {Block_Name}) بک کروایا ہوا ہے، جس کی کل مالیت {Total_Amount} روپے ہے۔</p><p>اب تک {Paid_Amount} روپے جمع ہو چکے ہیں جبکہ شیڈول کے مطابق {Short_Amount} روپے واجب الادا ہیں۔</p><p>مورخہ {Due_Date} تک بقایا جات سوسائٹی کے مجاز اکاؤنٹ میں جمع کروا کر رسید حاصل کریں۔ اگر رقم جمع کروا چکے ہیں تو رسید کی کاپی آفس میں جمع کروائیں۔</p><p>والسلام،<br>منیجر ریکوری اینڈ سیلز<br>(سوسائٹی کا نام)</p></div>'],
             'final'=>['name'=>'Final Warning Notice (Urdu)','category'=>'Final Notice','body_html'=>$start.'<p>پلاٹ نمبر: {Plot_No} | بلاک: {Block_Name} | سائز: {Plot_Size}</p><p><strong>موضوع: حتمی وارننگ نوٹس برائے ادائیگی بقایا جات بصورت دیگر منسوخی پلاٹ</strong></p><p>محترم جناب/محترمہ،</p><p>اس سے قبل بھی بقایا جات کی ادائیگی کے لیے یاددہانی کے نوٹسز ارسال کیے جا چکے ہیں لیکن واجب الادا رقم {Short_Amount} روپے جمع نہیں کروائی گئی۔</p><p>مورخہ {Due_Date} تک تمام بقایا جات جمع کروائیں۔ مقررہ تاریخ تک ادائیگی نہ ہونے کی صورت میں انتظامیہ اپنے قواعد و ضوابط کے تحت الاٹمنٹ منسوخ کرنے کا حق محفوظ رکھتی ہے۔</p><p>والسلام،<br>انتظامیہ / لیگل ڈیپارٹمنٹ<br>(سوسائٹی کا نام)</p></div>']
-        ];
+        ]+$extra;
     }
 }

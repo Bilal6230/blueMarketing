@@ -307,13 +307,6 @@
                             @endcan
                             @canany(['read slip', 'add slip'])
                                 <li class="nav-item">
-                                    <a href="{{ route('payment_schedule.cash') }}"
-                                        class="nav-link {{ request()->routeIs('payment_schedule.cash') ? 'active' : '' }}">
-                                        <i class="far fa-circle nav-icon"></i>
-                                        <p>Receive Payment</p>
-                                    </a>
-                                </li>
-                                <li class="nav-item">
                                     <a href="{{ route('payment_schedule.extra_charge') }}"
                                         class="nav-link {{ request()->routeIs('payment_schedule.extra_charge') ? 'active' : '' }}">
                                         <i class="far fa-circle nav-icon"></i>
@@ -489,6 +482,9 @@
                                 </li>
                             @endcan --}}
 
+                            @if(auth()->user()->can('lead report') && auth()->user()->can('read lead'))
+                                <li class="nav-item"><a href="{{ route('report.crm-insights.index') }}" class="nav-link"><i class="far fa-circle nav-icon"></i><p>CRM Operational Reports</p></a></li>
+                            @endif
                             @can('lead report')
                                 <li class="nav-item">
                                     <a href="{{ route('report.lead.index') }}" class="nav-link">
@@ -513,15 +509,15 @@
                         </a>
                         <ul class="nav nav-treeview"
                             style="display: {{ request()->routeIs('booking*') ? 'block' : 'none' }};">
-                            @can('read plot')
+                            @canany(['read booking','read booking proposal'])
                                 <li class="nav-item">
-                                    <a href="{{ route('booking.plot.index') }}"
-                                        class="nav-link {{ request()->routeIs('booking.plot.index') ? 'active' : '' }}">
+                                    <a href="{{ route('booking.workspace',['tab'=>auth()->user()->can('read booking')?'sale':'proposal']) }}"
+                                        class="nav-link {{ request()->routeIs('booking.workspace','booking.plot.index','booking.proposals.index','booking.drafts') ? 'active' : '' }}">
                                         <i class="far fa-circle nav-icon"></i>
-                                        <p>Plot Sale</p>
+                                        <p>Plot Management</p>
                                     </a>
                                 </li>
-                            @endcan
+                            @endcanany
 
                             @can('read plot')
                                 <li class="nav-item">

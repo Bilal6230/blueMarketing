@@ -35,7 +35,7 @@ final class NotificationInbox
             $priority = 'medium';
             $event = null;
             $url = null;
-            if ($item->type === EmployeeTaskNotification::class && $readTask && is_int($data['task_id'] ?? null)) {
+            if (in_array($item->type,[EmployeeTaskNotification::class,\App\Notifications\TaskDeadlineNotification::class],true) && $readTask && is_int($data['task_id'] ?? null)) {
                 $task = DB::table('employee_tasks')->where('id', $data['task_id'])->where('project_id', $project)
                     ->whereNull('deleted_at')->first();
                 if (! $task) continue;
@@ -51,6 +51,8 @@ final class NotificationInbox
                     'task.completed' => 'task.completed',
                     'task.rework' => 'task.rework',
                     'task.updated' => 'task.updated',
+                    'task.reminder' => 'task.reminder',
+                    'task.overdue' => 'task.overdue',
                     default => 'task.assigned',
                 };
                 $module = 'tasks';

@@ -31,6 +31,16 @@ final class ErpConversationContext
         } catch (HttpExceptionInterface) {
             return null;
         }
+        // Old notifications/CRM deep links redirect to the same booking
+        // workspace tab. Only fixed route names may identify such a tab.
+        if (in_array($actual,['booking.plot.index','booking.proposals.index','booking.drafts'],true)) {
+            try {
+                $destination=$this->modules->resolve($actor,$project,$actual);
+                return ['key'=>$destination['key'],'label'=>$destination['label']];
+            } catch (HttpExceptionInterface) {
+                return null;
+            }
+        }
         $matches=[];
         foreach ($catalog as $key=>$entry) {
             if ($entry['route']!==$actual) continue;

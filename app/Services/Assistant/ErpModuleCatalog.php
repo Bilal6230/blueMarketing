@@ -59,13 +59,12 @@ final class ErpModuleCatalog
             'finance.voucher.transfer.workspace.withdrawal' => $page('Bank Withdrawal', ['bank withdrawal voucher', 'bw voucher'], ['kind'=>'withdrawal'], ['voucher:BW'], 'finance.voucher.transfer.workspace'),
             'finance.voucher.bank.workspace.receipt' => $page('Bank Receipt Workspace', ['bank receipt workspace'], ['direction'=>'receipt'], ['voucher:BOR'], 'finance.voucher.bank.workspace'),
             'finance.voucher.bank.workspace.payment' => $page('Bank Payment Workspace', ['bank payment workspace'], ['direction'=>'payment'], ['voucher:BOP'], 'finance.voucher.bank.workspace'),
-            'finance.voucher.plot-receipt.workspace' => $page('Plot Receive Payment (PPR)', ['plot receive payment', 'plot receipt', 'ppr voucher', 'ppr'], [], ['voucher:PPR']),
+            'finance.voucher.plot-receipt.workspace' => $page('Plot Receive Payment (PPR)', ['plot receive payment', 'plot receipt', 'ppr voucher', 'ppr', 'receive payment', 'receive plot payment register', 'receive payment register'], [], ['voucher:PPR']),
             'finance.voucher.plot-purchase.workspace' => $page('Plot Purchase Voucher (PP)', ['plot purchase', 'pp voucher'], [], ['voucher:PP']),
             'finance.voucher.draft' => $page('Draft Vouchers', ['voucher drafts', 'pending draft vouchers']),
             'journal.voucher.index' => $page('Journal Vouchers', ['journal voucher', 'jv voucher', 'jv'], [], ['voucher:JV']),
             'sales.voucher.index' => $page('Sales Vouchers', ['sales voucher', 'sv voucher', 'sv'], [], ['voucher:SV']),
             'commision.voucher.index' => $page('Commission Vouchers', ['commission voucher', 'commision vouchers', 'cv voucher', 'cv'], [], ['voucher:CV']),
-            'payment_schedule.cash' => $page('Receive Payment', ['receive plot payment register', 'receive payment register'], [], ['voucher:PPR']),
             'payment_schedule.extra_charge' => $page('Extra Charge', ['extra charges', 'extra charge voucher', 'ec voucher', 'ecp voucher'], [], ['extra-charge']),
             'finance.payment_clearance.index' => $page('Payment Clearance Register', ['payment clearance', 'payment clearances'], [], ['permission:finance cr view|finance ppr view|finance plot-receipt view']),
             // These GETs are real form pages; creation permission is checked by
@@ -114,11 +113,11 @@ final class ErpModuleCatalog
 
             // Plot, booking and dealer workspaces.
             'project.plot.hold_plot' => $page('Hold Plots', ['held plots', 'plot hold']),
-            'booking.plot.index' => $page('Plot Sales', ['booking', 'bookings', 'plot bookings', 'plot sale list', 'sales and plot management']),
+            'booking.plot.index' => $page('Plot Sales', ['booking', 'bookings', 'plot bookings', 'plot sale list', 'sales and plot management', 'plot management'], ['tab'=>'sale'], ['permission:read booking'], 'booking.workspace'),
             'booking.plot.sale' => $page('New Booking Form', ['booking form', 'plot booking form']),
-            'booking.proposals.index' => $page('Booking Proposals', ['proposal directory', 'booking proposal list']),
+            'booking.proposals.index' => $page('Booking Proposals', ['proposal directory', 'booking proposal list'], ['tab'=>'proposal'], ['permission:read booking proposal'], 'booking.workspace'),
             'booking.proposals.create' => $page('New Booking Proposal Form', ['booking proposal form']),
-            'booking.drafts' => $page('Draft Bookings and Approval', ['booking drafts', 'draft booking approvals'], [], ['booking-lifecycle']),
+            'booking.drafts' => $page('Draft Bookings and Approval', ['booking drafts', 'draft booking approvals'], ['tab'=>'draft'], ['booking-lifecycle','permission:read booking'], 'booking.workspace'),
             'booking.dealer-eligibility.index' => $page('Dealer Commission Eligibility', ['dealer eligibility']),
             'booking.dealer-revisions.index' => $page('Dealer Agreement Revisions', ['dealer agreement revisions', 'dealer revision']),
             'booking.commission-policy.index' => $page('Dealer Commission Policy', ['commission policy']),
@@ -180,6 +179,17 @@ final class ErpModuleCatalog
             'employee-attendance.index' => $page('Attendance Review', ['attendance review', 'attendance snapshots']),
             'employee-payroll.preview' => $page('Payroll Preview', ['payroll', 'employee payroll']),
         ];
+
+        // The new reports are real authorized GET routes. Each slug is
+        // server-owned; no model-supplied path, project or arbitrary ID.
+        foreach (\App\Support\Crm\OperationalReports::REPORTS as $slug => $label) {
+            $catalog['report.crm-insights.index.'.$slug] = $page('CRM '.$label.' Report',
+                [$label.' report', 'CRM '.$label], ['report'=>$slug], [], 'report.crm-insights.index');
+        }
+        foreach (\App\Services\Tasks\EmployeeTaskReport::TITLES as $slug => $label) {
+            $catalog['report.employee-tasks.index.'.$slug] = $page($label,
+                ['Employee task '.$slug.' report', 'task '.$label], ['report'=>$slug], [], 'report.employee-tasks.index');
+        }
 
         foreach ($catalog as $key => &$item) {
             $item['route'] ??= $key;

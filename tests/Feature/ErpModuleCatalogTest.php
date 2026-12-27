@@ -203,4 +203,19 @@ final class ErpModuleCatalogTest extends TestCase
             $this->denied(fn()=>$this->catalog->resolve($this->owner,1,$key),422,'not supported');
         }
     }
+
+    public function test_booking_and_receive_payment_navigate_to_canonical_workspaces(): void
+    {
+        $this->grants[2]=['read booking proposal'];
+        self::assertSame('/admin/booking/workspace?tab=proposal',$this->catalog->resolve($this->employee,1,'booking.proposals.index')['url']);
+        $this->denied(fn()=>$this->catalog->resolve($this->employee,1,'booking.plot.index'),403,'Plot Sales');
+        $this->grants[2]=['read booking','finance plot-receipt view'];
+        self::assertSame('/admin/booking/workspace?tab=sale',$this->catalog->resolve($this->employee,1,'booking.plot.index')['url']);
+        self::assertSame('/admin/booking/workspace?tab=draft',$this->catalog->resolve($this->employee,1,'booking.drafts')['url']);
+        self::assertSame('/admin/finance/voucher/plot-receipt',$this->catalog->resolve($this->employee,1,'finance.voucher.plot-receipt.workspace')['url']);
+        self::assertSame('finance.voucher.plot-receipt.workspace',$this->catalog->matchDirect('receive payment open karo'));
+        $context=app(\App\Services\Assistant\ErpConversationContext::class);
+        self::assertSame('booking.drafts',$context->currentModule($this->employee,1,'/admin/booking/workspace?tab=draft')['key']);
+        self::assertNull($context->currentModule($this->employee,1,'/admin/booking/workspace?tab=proposal'));
+    }
 }

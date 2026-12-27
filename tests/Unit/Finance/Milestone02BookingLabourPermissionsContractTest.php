@@ -44,7 +44,6 @@ final class Milestone02BookingLabourPermissionsContractTest extends TestCase
             'bookings.store'=>'permission:create booking',
             'booking.cancel'=>'permission:update booking',
             'bookings.transfer'=>'permission:update booking',
-            'booking.schedule.form'=>'permission:read booking',
             'booking.destroy'=>'permission:delete booking',
             'booking.plot.recovery_list'=>'permission:read booking',
         ] as $name=>$permission) {
@@ -67,8 +66,8 @@ final class Milestone02BookingLabourPermissionsContractTest extends TestCase
     public function test_sidebar_has_separate_booking_plot_inventory_and_report_permissions(): void
     {
         $view=$this->source('resources/views/admin/layouts/sidebar-menu.blade.php');
-        self::assertStringContainsString("@can('read booking')",$view);
-        self::assertStringContainsString("route('booking.plot.index')",$view);
+        self::assertStringContainsString("@canany(['read booking','read booking proposal'])",$view);
+        self::assertStringContainsString("route('booking.workspace'",$view);
         self::assertStringContainsString("@can('view booking report')",$view);
         self::assertStringContainsString("route('booking.customer.report.form')",$view);
         self::assertStringContainsString("@can('read plot')",$view);

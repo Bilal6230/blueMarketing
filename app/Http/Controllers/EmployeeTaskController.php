@@ -11,6 +11,10 @@ use App\Models\User;
 use App\Notifications\EmployeeTaskNotification;
 use App\Support\Crm\TaskClock;
 use App\Support\Crm\TaskTeamAccess;
+use App\Support\Crm\TaskCollaboration;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -163,7 +167,22 @@ class EmployeeTaskController extends Controller
         abort_unless((int)$employeeTask->project_id === $projectId && (($this->mayManage($employeeTask) && $this->canTask('update')) || ($this->canTask('read') && $this->assignedToActor($employeeTask))),403);
         if ($ownOnly) abort_unless($this->canTask('read') && $this->assignedToActor($employeeTask), 403);
         $allowed=(!$ownOnly && $this->mayManage($employeeTask) && $this->canTask('update'))?['new','pending','in_progress','completed','rework','cancelled']:['pending','in_progress','completed'];
-        $data=$request->validate(['status'=>['required',Rule::in($allowed)], 'completion_note'=>['nullable','string','max:2000'], 'proof'=>['nullable','string','max:2000'], 'delay_reason'=>['nullable','string','max:2000']]);
+        $data=$request->validate(['status'=>['required',Rule::in($allowed)], 'completion_note'=>['nullable','string','max:2000'], 'proof'=>['nullable','string','max:2000'], 'delay_reason'=>['nullable','string','max:2000'],
+            'evidence_file'=>['nullable','file','mimes:jpg,jpeg,png,webp,pdf','mimetypes:image/jpeg,image/png,image/webp,application/pdf','max:5120']]);
+        $filePath=null;
+        if ($request->hasFile('evidence_file')) {
+            if($data['status']!=='completed') throw ValidationException::withMessages(['evidence_file'=>'Attach evidence when marking a task Completed.']);
+            $file=$request->file('evidence_file');
+            $id=(string)Str::uuid();
+            $extension=match($file->getMimeType()) {'image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','application/pdf'=>'pdf'};
+            $original=pathinfo(basename(str_replace('\\','/',$file->getClientOriginalName())),PATHINFO_FILENAME);
+            $name=trim(substr(preg_replace('/[^a-zA-Z0-9_-]+/','-',Str::ascii($original)),0,120),'-_');
+            $filePath=TaskCollaboration::evidencePath($employeeTask,$id);
+            if(!Storage::disk('local')->putFileAs(dirname($filePath),$file,basename($filePath),['visibility'=>'private']))
+                throw ValidationException::withMessages(['evidence_file'=>'The file could not be saved. Please try again.']);
+            $data['evidence_file']=['id'=>$id,'name'=>($name?:'work-evidence').'.'.$extension,'size'=>$file->getSize()];
+        }
+        try {
         [$employeeTask,$previousStatus,$changed]=DB::transaction(function()use($employeeTask,$data,$projectId,$ownOnly){
             User::whereKey(auth()->id())->lockForUpdate()->firstOrFail();
             $task=EmployeeTask::where('project_id',$projectId)->lockForUpdate()->findOrFail($employeeTask->id);
@@ -173,6 +192,11 @@ class EmployeeTaskController extends Controller
             $changed=\App\Support\Crm\TaskEnforcement::status($task,(int)auth()->id(),(!$ownOnly && $this->mayManage($task) && $this->canTask('update')),$data);
             return [$task,$previous,$changed];
         },3);
+        } catch (\Throwable $error) {
+            if($filePath) Storage::disk('local')->delete($filePath);
+            throw $error;
+        }
+        if (!$changed && $filePath) Storage::disk('local')->delete($filePath);
         if (!$changed) return $request->expectsJson()?response()->json(['success'=>true,'message'=>'Task unchanged.']):back()->with('success','Task unchanged.');
         $this->syncTask($employeeTask);
         $statusText=str_replace('_',' ',$data['status']);
@@ -245,7 +269,7 @@ class EmployeeTaskController extends Controller
     public function readNotification(string $notification)
     {
         $item=auth()->user()->notifications()->whereKey($notification)
-            ->where('type', EmployeeTaskNotification::class)->firstOrFail();
+            ->whereIn('type',[EmployeeTaskNotification::class,\App\Notifications\TaskDeadlineNotification::class])->firstOrFail();
         app(\App\Services\Communication\NotificationInbox::class)->update(
             auth()->user(), $this->project(), $item->id, true);
         return redirect()->route('employee-tasks.index');

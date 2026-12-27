@@ -47,8 +47,8 @@
 @endpush
 @section('content')
 <div class="content-wrapper bm-modern-accounts bm-user-directory bm-draft-directory" data-account-kind="booking-draft">
-<div class="content-header"><div class="container-fluid"><div class="row"><div class="col-sm-8"><h1 class="m-0">Draft Booking &amp; Approval Queue</h1></div></div></div></div>
-<section class="content"><div class="container-fluid"><div class="row"><div class="col-12">
+<div class="content-header"><div class="container-fluid"><div class="row"><div class="col-sm-8"><h1 class="m-0">Plot Management</h1></div></div></div></div>
+<section class="content"><div class="container-fluid">@include('admin.booking.partials.workspace-tabs',['activeBookingTab'=>'draft'])<div class="row"><div class="col-12">
 <div class="card bm-account-card">
 <div class="bm-modern-export-toolbar bm-export-placeholder" aria-label="Table export toolbar loading">
 @foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)

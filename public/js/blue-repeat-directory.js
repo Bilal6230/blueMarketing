@@ -62,7 +62,10 @@ $(function(){
    function detail(name,value){if(value!==null&&value!==undefined&&value!=='')$('<div class="small mt-1">').append($('<strong>').text(name+': '),document.createTextNode(String(value))).appendTo($item);}
    if(['timer_pause','timer_stop','timer_manual'].includes(entry.event))detail('Recorded time',duration(d.seconds));
    if(entry.event==='timer_manual')detail('Reason',(d.input||{}).note);
-   if(entry.event==='status'){detail('Transition',label(d.from)+' → '+label(d.to));detail('Note',d.note);detail('Evidence',d.proof);detail('Delay reason',d.delay_reason);}
+   if(entry.event==='status'){detail('Transition',label(d.from)+' → '+label(d.to));detail('Note',d.note);detail('Evidence',d.proof);detail('Evidence attachment',d.evidence_file?.name);detail('Delay reason',d.delay_reason);}
+   if(entry.event==='comment')detail('Comment',d.text);
+   if(['checklist_added','checklist_toggled','checklist_removed'].includes(entry.event)){detail('Item',d.title);if(d.done!==undefined)detail('Completed',d.done?'Yes':'No');}
+   if(entry.event==='reminder_settings')detail('Advance reminder minutes',(d.minutes||[]).join(', ')||'None');
   });
   if(!history.length)$history.text('No recorded execution history.');
   if(!alreadyOpen)$viewer.modal('show');
@@ -111,6 +114,7 @@ $(function(){
     $status.val(options[0]||'');
    }else $status.val($(row).attr('data-status'));
   }
+  $form.find('[data-editor-section=status] [name=status]').trigger('change');
   timerSource=null;
   if(timer){
    if(!window.crypto||!window.crypto.randomUUID){$.blueUiFeedback.notify('error','Secure request identity unavailable.');return;}
@@ -175,6 +179,7 @@ $(function(){
  }
  $(document).on('erp:assistant:preview',function(e,id,result,requested){
   if(busy||!assistantDraft||assistantDraft.id!==id||assistantDraft.actionOnly||!$modal.hasClass('show'))return;
+  if($form.find('[name=evidence_file]:enabled')[0]?.files?.length){result.message='Review and save the evidence attachment using the task editor Save button.';return;}
   var invalid=$form.find(':input:enabled').filter(function(){
    return this.name&&this.willValidate&&(!this.validity.valid||(this.required&&typeof this.value==='string'&&!this.value.trim()));
   }).get();
@@ -197,13 +202,14 @@ $(function(){
  });
  $(document).on('erp:assistant:submit-reviewed',function(e,id,expected,result){
   if(busy||!assistantDraft||assistantDraft.id!==id||assistantDraft.actionOnly||!$modal.hasClass('show'))return;
+  if($form.find('[name=evidence_file]:enabled')[0]?.files?.length){result.changed=true;return;}
   if(typeof expected!=='string'||expected!==snapshot($form)){result.changed=true;return;}
   result.ok=save($form,$form.find('[type=submit]'),true,null,expected)===true;
  });
  $(document).on('erp:assistant:review',function(e,id,result){
   if(busy||!assistantDraft||assistantDraft.id!==id)return;
   if(assistantDraft.actionOnly){var payload=assistantDraft.control.data('taskPayload');if(!payload)return;result.ok=true;save($(),assistantDraft.control,false,payload);return;}
-  if(!$modal.hasClass('show'))return;
+  if(!$modal.hasClass('show')||$form.find('[name=evidence_file]:enabled')[0]?.files?.length)return;
   result.ok=true;$form.trigger('submit');
  });
  $(document).on('erp:assistant:clear',function(){assistantDraft=null;});
@@ -251,13 +257,22 @@ $(function(){
    if(next&&repeatEnd&&repeatEnd<next)errors.repeat_ends_at=['End date cannot precede next assignment.'];
    var nextStatus=$source.find('[data-editor-section=status] [name=status]:enabled').val();
    if(['rework','completed'].includes(nextStatus)&&!$.trim($source.find('[name=completion_note]').val()))errors.completion_note=['Enter a completion or rework note.'];
-   if(nextStatus==='completed'&&!$.trim($source.find('[name=proof]').val()))errors.proof=['Enter a work evidence reference.'];
+   var evidence=$source.find('[name=evidence_file]:enabled')[0]?.files?.[0];
+   if(nextStatus==='completed'&&!$.trim($source.find('[name=proof]').val())&&!evidence)errors.proof=['Enter a work evidence reference or attach a photo/PDF.'];
+   if(evidence&&(evidence.size>5*1024*1024||!/\.(jpg|jpeg|png|webp|pdf)$/i.test(evidence.name)))errors.evidence_file=['Choose a JPG, PNG, WebP or PDF file up to 5 MB.'];
+   if(evidence&&chatSnapshot!==undefined)return;
    if(Object.keys(errors).length){$.blueValidationFeedback.showErrors($source,errors);return;}
   }
   var assistantRequest=chatSnapshot!==undefined||!!assistantDraft;
   busy=true;$button.prop('disabled',true);
   function finish(){busy=false;$button.prop('disabled',false);if(chatSnapshot!==undefined)$(document).trigger('erp:assistant:submissionFinished');}
   var assistantSnapshot=assistantDraft&&editing?$source.serialize():null;
+  // Files are never uploaded by the assistant; an explicitly reviewed native
+  // Save captures the actual selected file and fields before confirmation.
+  var multipart=editing&&!!$source.find('[name=evidence_file]:enabled')[0]?.files?.length;
+  var prepared=multipart?new FormData($source[0]):null;
+  var reviewedFile=multipart?$source.find('[name=evidence_file]:enabled')[0].files[0]:null;
+  var fileSnapshot=multipart?$source.serialize():null;
   var $preview=null;
   if(assistantSnapshot!==null){
    $preview=$('<div class="text-left small">');
@@ -271,11 +286,12 @@ $(function(){
   }
   // Manual save still uses SweetAlert2. A separately reviewed chat approval
   // has already provided the confirmation; reuse the identical save path.
-  var confirmation=chatSnapshot!==undefined?Promise.resolve(true):$.blueUiFeedback.confirm({html:$preview?$preview[0]:undefined,text:assistantDraft?.message||undefined,title:editing?(repeat?'Save schedule?':($source.find('[name=action]:enabled').val()?'Confirm timer action?':($source.find('[data-editor-section=status] [name=status]:enabled').val()?'Confirm task status change?':'Save task?'))):repeat?'Change schedule status?':'Confirm task action?',confirmText:editing?'Save':'Apply'});
+  var confirmation=chatSnapshot!==undefined?Promise.resolve(true):$.blueUiFeedback.confirm({html:$preview?$preview[0]:undefined,text:multipart?'Save with evidence file: '+reviewedFile.name:assistantDraft?.message||undefined,title:editing?(repeat?'Save schedule?':($source.find('[name=action]:enabled').val()?'Confirm timer action?':($source.find('[data-editor-section=status] [name=status]:enabled').val()?'Confirm task status change?':'Save task?'))):repeat?'Change schedule status?':'Confirm task action?',confirmText:editing?'Save':'Apply'});
   confirmation.then(function(ok){
    if(!ok){finish();return;}
    if((assistantSnapshot!==null&&assistantSnapshot!==$source.serialize())||(chatSnapshot!==undefined&&chatSnapshot!==snapshot($source))){$.blueUiFeedback.notify('warning','The form changed. Review and confirm again.');finish();return;}
-   $.ajax({url:payload?payload.url:$source.attr('action'),type:'POST',data:payload?payload.data:(assistantSnapshot??$source.serialize()),dataType:'json',headers:assistantRequest?{Accept:'application/json','X-ERP-Assistant':'1'}:{Accept:'application/json'}}).done(function(result){
+   if(multipart&&(reviewedFile!==$source.find('[name=evidence_file]:enabled')[0]?.files?.[0]||fileSnapshot!==$source.serialize())){$.blueUiFeedback.notify('warning','The evidence or form changed. Review it again.');finish();return;}
+   $.ajax({url:payload?payload.url:$source.attr('action'),type:'POST',data:payload?payload.data:(multipart?prepared:(assistantSnapshot??$source.serialize())),processData:!multipart,contentType:multipart?false:'application/x-www-form-urlencoded; charset=UTF-8',dataType:'json',headers:assistantRequest?{Accept:'application/json','X-ERP-Assistant':'1'}:{Accept:'application/json'}}).done(function(result){
     if(result.success!==true){$.blueUiFeedback.notify('error',result.message||'Unable to save schedule.');finish();return;}
     if(assistantDraft){$(document).trigger('erp:assistant:taskSaved',[result.message||'Saved.']);assistantDraft=null;}
     if(editing)$modal.modal('hide');refresh(result.message||'Saved.',finish);
@@ -285,6 +301,7 @@ $(function(){
  }
  $form.on('submit',function(e){e.preventDefault();e.stopImmediatePropagation();save($form,$form.find('[type=submit]'),true);});
  $root.on('click','[data-task-toggle],[data-task-archive]',function(e){e.preventDefault();assistantDraft=null;save($(),$(this),false,$(this).data('taskPayload'));});
+ $form.on('change','[data-editor-section=status] [name=status]',function(){var enabled=!this.disabled&&$(this).val()==='completed';var $evidence=$form.find('[data-task-evidence-input]');$evidence.prop('hidden',!enabled).find(':input').prop('disabled',!enabled);if(!enabled)$evidence.find(':input').val('');});
  $form.on('change','[name=action]',function(){var manual=$(this).val()==='manual'&&!this.disabled;$form.find('[data-manual-time]').prop('hidden',!manual).find(':input').prop('disabled',!manual).prop('required',manual);});
  $form.on('change','[name=repeat_enabled]',function(){var enabled=this.checked&&!this.disabled;$form.find('[data-task-repeat-fields]').prop('hidden',!enabled).find(':input').prop('disabled',!enabled);$form.find('[data-required-repeat]').prop('required',enabled);});
  $shell.removeClass('bm-task-initializing').attr('aria-busy','false');

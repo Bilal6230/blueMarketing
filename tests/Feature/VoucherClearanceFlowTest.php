@@ -1167,6 +1167,30 @@ class VoucherClearanceFlowTest extends TestCase
         $this->assertNull($customerLedger->passing_status);
     }
 
+    public function test_canonical_ppr_legacy_editor_uses_exact_original_source_and_permission(): void
+    {
+        $this->callDeposit($this->depositPayload(1,['reference'=>'CANONICAL-EDIT']))->assertStatus(302);
+        $source=CustomerLedger::where('transaction_type','PPR')->firstOrFail();
+        $voucher=BookingVoucher::where('customer_ledger_id',$source->id)->firstOrFail();
+        $ledgerIds=DB::table('ledgers')->where('customer_ledger_id',$source->id)->pluck('id')->all();
+        $this->user->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('finance plot-receipt view','web'));
+        $this->actingAs($this->user);
+        $this->withUnencryptedCookie('selected_action',(string)$this->project->id)->withCredentials();
+        $url=route('finance.voucher.plot-receipt.legacy.details',$source->id);
+        $this->getJson($url)->assertForbidden();
+        $this->user->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('finance ppr edit','web'));
+        $this->actingAs($this->user);
+        $this->getJson($url)->assertOk()->assertJsonPath('reference','CANONICAL-EDIT');
+        $this->withUnencryptedCookie('selected_action',(string)$this->otherProject->id)->getJson($url)->assertNotFound();
+        $this->withUnencryptedCookie('selected_action',(string)$this->project->id)->postJson(route('finance.voucher.plot-receipt.legacy.update',$source->id),[
+            'reference'=>'CANONICAL-CORRECTED','date'=>'2026-05-19','amount'=>'2500.00',
+            'description'=>'Corrected cash receipt','payment_type'=>1,
+        ])->assertOk()->assertJsonPath('status','success');
+        $this->assertDatabaseHas('customer_ledger',['id'=>$source->id,'reference'=>'CANONICAL-CORRECTED']);
+        $this->assertDatabaseHas('booking_vouchers',['id'=>$voucher->id,'customer_ledger_id'=>$source->id]);
+        $this->assertSame($ledgerIds,DB::table('ledgers')->where('customer_ledger_id',$source->id)->pluck('id')->all());
+    }
+
     public function test_broker_options_only_include_active_project_dealers_and_reject_group_tampering():void
     {
         Schema::create('dealers',function(Blueprint $table){$table->id();$table->integer('project_id');$table->integer('project_head_subhead_id');$table->boolean('is_active');});
