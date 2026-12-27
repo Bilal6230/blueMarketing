@@ -391,7 +391,7 @@ final class ErpAssistantTest extends TestCase
         $file=\Illuminate\Http\UploadedFile::fake()->create('command.webm',20,'audio/webm');
         $this->postJson(self::BASE.'audio',['project'=>2,'audio'=>$file])->assertUnprocessable();
         $this->postJson(self::BASE.'audio',['project'=>1,'audio'=>$file,'language'=>'ur'])->assertOk()->assertJsonPath('text','Task management open karo')->assertJsonPath('remaining',0);
-        $this->command('Create a task')->assertTooManyRequests();
+        $this->command('Create a task for QA-01 with title Testing')->assertTooManyRequests();
         Http::assertSentCount(2);
         Http::assertSent(fn($r)=>$r->url()==='https://api.groq.com/openai/v1/audio/transcriptions'&&$r->hasHeader('Authorization','Bearer gsk_test_only'));
         Http::assertSent(fn($r)=>$r->url()==='https://api.groq.com/openai/v1/chat/completions'&&str_contains($r['messages'][0]['content'],'Roman Urdu'));
@@ -410,7 +410,6 @@ final class ErpAssistantTest extends TestCase
             },
             'https://api.groq.com/openai/v1/chat/completions'=>Http::sequence()
                 ->push($reply(['text'=>'Party Ledger kholo']))
-                ->push($reply(['text'=>'Open dashboard']))
                 ->push($reply(['intent'=>'clarify','question'=>'Kon sa report dekhna chahtay hain?','fields'=>(object)[],'response_language'=>'ur']))
                 ->push($reply(['intent'=>'clarify','question'=>'Which account should I display?','fields'=>(object)[],'response_language'=>'en'])),
         ]);
@@ -419,7 +418,7 @@ final class ErpAssistantTest extends TestCase
         $this->postJson(self::BASE.'audio',['project'=>1,'audio'=>$audio(),'language'=>'auto'])->assertOk()->assertJsonPath('text','Open dashboard');
         $this->postJson(self::BASE.'command',['project'=>1,'message'=>'Mujhe report dikhao','conversation_language'=>'en'])->assertOk()->assertJsonPath('language','ur');
         $this->postJson(self::BASE.'command',['project'=>1,'message'=>'Which one would you recommend?','conversation_language'=>'ur'])->assertOk()->assertJsonPath('language','en');
-        Http::assertSentCount(6);
+        Http::assertSentCount(5);
     }
 
     public function test_live_natural_approval_requires_review_and_never_writes_from_ai_endpoint(): void
@@ -491,14 +490,14 @@ final class ErpAssistantTest extends TestCase
     {
         $this->enable('live',['api_key'=>'gsk_test_only','speech'=>'browser','daily_limit'=>3]);
         Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::sequence()
-            ->push(['choices'=>[['message'=>['content'=>'{"text":"Task management open karo"}']]]])
             ->push(['choices'=>[['message'=>['content'=>'{"text":"टास्क खोलो"}']]]])
             ->push(['choices'=>[['message'=>['content'=>'{"text":"Task #12 open karo"}']]]])]);
         $this->postJson(self::BASE.'normalize',['project'=>2,'text'=>'task managment openguru'])->assertUnprocessable();
-        $this->postJson(self::BASE.'normalize',['project'=>1,'text'=>'task managment openguru'])->assertOk()->assertJsonPath('text','Task management open karo');
+        $this->postJson(self::BASE.'normalize',['project'=>1,'text'=>'task managment openguru'])->assertOk()->assertJsonPath('text','task management open karo');
         $this->postJson(self::BASE.'normalize',['project'=>1,'text'=>'टास्क खोलो'])->assertUnprocessable();
-        $this->postJson(self::BASE.'normalize',['project'=>1,'text'=>'Task #21 open karo'])->assertUnprocessable();
-        Http::assertSentCount(3);
+        $this->postJson(self::BASE.'normalize',['project'=>1,'text'=>'टास्क #21 खोलो'])->assertUnprocessable();
+        $this->postJson(self::BASE.'normalize',['project'=>1,'text'=>'Do not save plot #21'])->assertOk()->assertJsonPath('text','Do not save plot #21');
+        Http::assertSentCount(2);
         $this->assertDatabaseCount('employee_tasks',3);
     }
 
@@ -756,6 +755,58 @@ final class ErpAssistantTest extends TestCase
         $this->assertDatabaseCount('employee_tasks',3);
     }
 
+    public function test_clear_navigation_and_create_form_work_even_when_provider_is_limited(): void
+    {
+        $this->extraPermissions[1]=['read plot','create plot'];
+        $this->enable('live',['api_key'=>'gsk_test_only','daily_limit'=>5]);
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::response(['error'=>'private provider details gsk_test_only'],429,['Retry-After'=>'45'])]);
+        $this->command('Show overdue tasks for this month')->assertTooManyRequests()
+            ->assertHeader('Retry-After','45')->assertHeader('X-Assistant-Remaining','4')
+            ->assertJsonPath('message','Groq AI model rate limit reached. This is separate from the ERP daily allowance. Clear page and form-opening commands still work; try complex commands later.')
+            ->assertDontSee('gsk_test_only');
+        // Subsequent complex commands respect cooldown without another billable attempt.
+        $this->command('Find tasks about overdue handover')->assertTooManyRequests()->assertHeader('X-Assistant-Remaining','4');
+        $this->command('Show me dashboard.')->assertOk()->assertJsonPath('plan.intent','navigate_module')
+            ->assertJsonPath('remaining',4);
+        $this->command('I want to add a new plot.')->assertOk()->assertJsonPath('plan.intent','module_form')
+            ->assertJsonPath('plan.adapter.form','#modal-tambah form')->assertJsonPath('plan.ready',false)
+            ->assertJsonPath('remaining',4);
+        $this->command('task managment openguru')->assertOk()->assertJsonPath('plan.intent','list_tasks')
+            ->assertJsonPath('remaining',4);
+        $this->command('I want to create a new task')->assertOk()->assertJsonPath('plan.intent','create_choice')->assertJsonPath('remaining',4);
+        $this->command('Simple')->assertOk()->assertJsonPath('plan.operation','create_task')->assertJsonPath('remaining',4);
+        $this->actingAs($this->employee,'web');
+        $this->command('I want to add a new plot.')->assertForbidden();
+        $this->command('Show me dashboard.',2)->assertUnprocessable();
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('employee_tasks',3);
+    }
+
+    public function test_clear_voice_utterance_uses_only_speech_call_and_text_limit_is_independent(): void
+    {
+        $this->enable('live',['api_key'=>'gsk_test_only','daily_limit'=>5]);
+        Http::fake([
+            'https://api.groq.com/openai/v1/chat/completions'=>Http::response(['error'=>'rate'],429),
+            'https://api.groq.com/openai/v1/audio/transcriptions'=>Http::response(['text'=>'Show me dashboard.'],200),
+        ]);
+        $this->command('Please list overdue tasks for today')->assertTooManyRequests();
+        $audio=\Illuminate\Http\UploadedFile::fake()->create('command.webm',20,'audio/webm');
+        $this->postJson(self::BASE.'audio',['project'=>1,'audio'=>$audio,'language'=>'auto'])->assertOk()
+            ->assertJsonPath('text','Show me dashboard.')->assertJsonPath('remaining',3);
+        $this->command('Show me dashboard.')->assertOk()->assertJsonPath('remaining',3);
+        Http::assertSentCount(2);
+    }
+
+    public function test_explicit_navigation_can_leave_pending_clarification_without_provider(): void
+    {
+        $this->enable('live',['api_key'=>'gsk_test_only','daily_limit'=>1]);
+        Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::response(['choices'=>[['message'=>['content'=>'{"intent":"clarify","question":"Which report do you mean?","fields":{}}']]]],200)]);
+        $this->command('Show a report please')->assertOk()->assertJsonPath('remaining',0);
+        $this->command('Show me dashboard.')->assertOk()->assertJsonPath('plan.intent','navigate_module')
+            ->assertJsonPath('remaining',0);
+        Http::assertSentCount(1);
+    }
+
     public function test_mock_cannot_enable_on_production_and_quota_errors_are_safe(): void
     {
         $this->app->instance('env','production');
@@ -764,6 +815,6 @@ final class ErpAssistantTest extends TestCase
         finally {$this->app->instance('env','testing');}
         $this->enable('live',['api_key'=>'gsk_test_only']);
         Http::fake(['https://api.groq.com/openai/v1/chat/completions'=>Http::response(['error'=>'private provider details gsk_test_only'],429)]);
-        $this->command('Show tasks')->assertTooManyRequests()->assertDontSee('gsk_test_only');
+        $this->command('Show overdue tasks for this month')->assertTooManyRequests()->assertDontSee('gsk_test_only');
     }
 }

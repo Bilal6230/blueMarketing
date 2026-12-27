@@ -236,6 +236,17 @@ final class TaskAssistant
         return $staff?['intent'=>'continue','fields'=>['employee'=>$needle]]:null;
     }
 
+    /** A whole task-start request with no record values or filters. */
+    public function directTaskStart(string $message,string $name): bool
+    {
+        $text=mb_strtolower(trim($message));
+        $text=preg_replace('/^(?:(?:hi|hello|hey|salam) +)?(?:'.preg_quote(mb_strtolower($name),'/').'|robin)[ ,!:.-]+/u','',$text)??$text;
+        $text=preg_replace('/[.!،,۔]+$/u','',$text)??$text;
+        $text=preg_replace('/^(?:(?:please|kindly|mujhe|mujhy|mujhay) +)+/u','',$text)??$text;
+        $text=preg_replace('/^(?:i (?:want|need|would like) to |can you |could you |would you |let me )/u','',$text)??$text;
+        return preg_match('/^(?:(?:create|add|assign|generate) (?:a |an |the )?(?:new )?task|(?:(?:aik|ek|ak|new|naya|nayi) +)*task (?:create|add|assign|generate|bana|bna) (?:kar(?:o|u| do|na hai)|kr(?:o|u| do|na hai)|do)|new task)(?: please)?$/uD',$text)===1;
+    }
+
     /** Only labels from the existing draft, no employee directory or DB data. */
     public function pendingFields(array $draft): array
     {

@@ -39,6 +39,12 @@ final class ErpModuleActionAuthorizationTest extends TestCase
         request()->cookies->set('selected_action','1');
         $registry=app(ErpModuleActionRegistry::class);
         $this->assertSame('create-project',$registry->matchDirect('Add project'));
+        foreach (['I want to add a new plot.','Please create a plot','Mujhy aik naya plot add karo'] as $message) {
+            $this->assertSame('create-plot',$registry->matchDirect($message),$message);
+        }
+        foreach (['Do not add a new plot','Add a new plot with number A-12','Add plot then save','Should I add or edit a plot?','add plot and create booking'] as $message) {
+            $this->assertNull($registry->matchDirect($message),$message);
+        }
         $labels=$registry->modelLabels();
         $this->assertArrayNotHasKey('url',$labels['create-project']);
         $this->assertArrayNotHasKey('adapter',$labels['create-project']);

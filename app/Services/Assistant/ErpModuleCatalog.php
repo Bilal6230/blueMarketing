@@ -381,14 +381,20 @@ final class ErpModuleCatalog
             if (!preg_match('/^\s*(?:open|show|view)\s+add\s+plots\s*(?:page|module|please)?\s*[.!]?\s*$/iu',$message)) return null;
         }
         $text=$this->normalize($message);
+        // Safe whole-command speech repairs: only the navigation grammar below
+        // can use these replacements, never a record name or an approval.
+        $text=preg_replace('/\btask manag(?:ment|emant)\b/u','task management',$text)??$text;
+        $text=preg_replace('/\bopenguru\b/u','open karo',$text)??$text;
         $assistantName=preg_quote($this->normalize(app(AssistantSettings::class)->displayName()),'/');
         $text=preg_replace('/^(?:(?:hi|hello|hey|salam)\s+)?(?:'.$assistantName.'|robin)\s+/u','',$text)??$text;
         $text=preg_replace('/^(?:(?:please|kindly|mujhy|mujhe|mujhay|mujhey)\s+)+/u','',$text)??$text;
-        $prefix='(?:open|show(?: me)?|view|go to|navigate to|take me to|dekhao|dikhao|khol(?: do)?|kholo)';
+        $text=preg_replace('/^(?:i (?:want|would like|need) to |can you |could you |would you |may i |let me )/u','',$text)??$text;
+        $text=preg_replace('/^(?:please |kindly )+/u','',$text)??$text;
+        $prefix='(?:open|show(?: me)?|display(?: me)?|view|go to|navigate to|take me to|dekhao|dikhao|khol(?: do)?|kholo)';
         $suffix='(?:open(?: kar(?:o|u)?| kr(?:o|u)?| kar do| kr do)?|dekha(?:o| do)|dikha(?:o| do)|khol(?:o| do)?|dekhna hai|dikhaye?n?)';
         $candidate=null;
         if (preg_match('/^'.$prefix.'\s+(.+?)(?:\s+(?:please|page|module))*$/uD',$text,$m)) {
-            $candidate=$m[1];
+            $candidate=preg_replace('/^the /u','',$m[1])??$m[1];
         } elseif (preg_match('/^(.+?)(?:\s+(?:page|module|ko))*\s+'.$suffix.'(?:\s+(?:please|mujhe|mujhy|mujhay|mujhey))*$/uD',$text,$m)) {
             $candidate=$m[1];
         }

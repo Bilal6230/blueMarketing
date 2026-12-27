@@ -83,15 +83,26 @@ final class ErpAssistantController extends Controller
         // Keep the existing task-specific intents and scoped filters intact.
         // A short answer to a missing report/filter/clarification belongs to
         // the active conversation, not a coincidentally named sidebar alias.
-        $hasPendingContext=$clarification||($pending&&in_array($previous['intent']??null,['module_report','module_query'],true));
-        $action=$hasPendingContext?null:$this->actions->matchDirect($message);
-        $module=$hasPendingContext?null:$this->modules->matchDirect($message);
-        if (in_array($module,['employee-tasks.index','employee-task-recurrences.index'],true)) $module=null;
+        $hasPendingContext=$clarification||($pending&&($isForm||in_array($previous['intent']??null,['module_report','module_query'],true)));
+        // Explicit whole new navigation/form requests supersede stale report
+        // questions. Short values (e.g. Cash in Hand) still go to the
+        // context-aware interpreter rather than being treated as navigation.
+        $action=$this->actions->matchDirect($message,(bool)$hasPendingContext);
+        $module=$this->modules->matchDirect($message);
+        $taskList=match($module){
+            'employee-tasks.index'=>'list_tasks',
+            'employee-task-recurrences.index'=>'list_schedules',
+            default=>null,
+        };
+        $directModule=$taskList?['intent'=>$taskList,'fields'=>[]]:
+            ($module?['intent'=>'navigate_module','module'=>$module,'fields'=>[]]:null);
+        $directTask=!$clarification&&!$isForm
+            &&$this->tasks->directTaskStart($message,$v['name'])?['intent'=>'create_choice','fields'=>[]]:null;
         $answer=$decision?['intent'=>$decision,'fields'=>[]]:
-            ((!$clarification&&$request->user()->can('read employee task')?$this->tasks->pendingEmployeeAnswer($project,$previous,$message):null)??
-                ($action?['intent'=>'module_form','action'=>$action,'fields'=>[]]:
-                    ($module?['intent'=>'navigate_module','module'=>$module,'fields'=>[]]:
-                        $this->provider->interpret($v,$message,array_intersect_key($previous,array_flip(['intent','fields','action','module'])),$reviewed,$pending,$this->modules->modelLabels(),($this->actions->modelLabels()+$this->reports->modelLabels()+$this->queries->modelLabels()),['current_module'=>$this->context->currentModule($request->user(),$project,$data['page_context']??null),'clarification'=>$clarification,'voice_active'=>$voiceActive,'language_hint'=>$data['conversation_language']??'en']))));
+            ($action?['intent'=>'module_form','action'=>$action,'fields'=>[]]:
+                ($directModule??$directTask??
+                    (!$clarification&&$request->user()->can('read employee task')?$this->tasks->pendingEmployeeAnswer($project,$previous,$message):null)??
+                    $this->provider->interpret($v,$message,array_intersect_key($previous,array_flip(['intent','fields','action','module'])),$reviewed,$pending,$this->modules->modelLabels(),($this->actions->modelLabels()+$this->reports->modelLabels()+$this->queries->modelLabels()),['current_module'=>$this->context->currentModule($request->user(),$project,$data['page_context']??null),'clarification'=>$clarification,'voice_active'=>$voiceActive,'language_hint'=>$data['conversation_language']??'en'])));
         // When the general model returns no action in the active form, ask a
         // focused semantic classifier once; ordinary clear save requests do not
         // need either provider call. The original user text remains authoritative.

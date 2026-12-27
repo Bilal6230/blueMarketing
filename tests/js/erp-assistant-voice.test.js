@@ -65,10 +65,16 @@ function fixture(mode='browser'){
  f=fixture();assert.equal(f.voice.language,'en');f.voice.observe('Mujhe Party Ledger dikhao');f.voice.start();assert.equal(f.instances[0].lang,'ur-PK');
  f.instances[0].say('Please open dashboard');f.instances[0].end();await f.flush();
  assert.equal(f.voice.language,'en');assert.equal(f.instances.at(-1).lang,'en-US');f.close();
+ // A clear Roman Urdu browser command needs no normalization request.
+ f=fixture();f.voice.start();f.instances[0].say('task managment openguru');f.instances[0].end();await f.flush();
+ assert.equal(f.requests.length,0);assert.deepEqual(f.commands[0],['Task management open karo',null]);f.close();
  // Provider recorder silence must never upload; sustained speech + silence uploads one blob and pauses.
  f=fixture('groq');f.voice.start();await f.flush();f.advance(5000);assert.equal(f.requests.length,0);assert.equal(f.recorderStarts,0);
  f.setLevel(.08);f.advance(500);f.setLevel(0);f.advance(1200);await f.flush();assert.equal(f.requests.length,1);assert.equal(f.requests[0].language,'auto');assert.equal(f.commands.length,1);assert.ok(f.trackStops>0);f.advance(20000);assert.equal(f.requests.length,1);
  f.setBusy(false);f.voice.resume();await f.flush();f.setLevel(.08);f.advance(500);f.setLevel(0);f.quota();f.advance(1200);await f.flush();assert.equal(f.voice.active,false);assert.match(f.errors.at(-1),/Quota reached/);f.close();
+ // Softer speech is kept, background noise and silence are not uploaded.
+ f=fixture('groq');f.voice.start();await f.flush();f.setLevel(.005);f.advance(2000);assert.equal(f.requests.length,0);assert.equal(f.recorderStarts,0);
+ f.setLevel(.016);f.advance(500);f.setLevel(.005);f.advance(1200);await f.flush();assert.equal(f.requests.length,1);assert.equal(f.commands.length,1);f.close();
  f=fixture('groq');f.deny();f.voice.start();await f.flush();assert.equal(f.voice.active,false);assert.match(f.errors.at(-1),/permission denied/i);f.close();
  // Stop while provider request awaits completion; result cannot execute.
  f=fixture('groq');f.blockRequest();f.voice.start();await f.flush();f.setLevel(.08);f.advance(500);f.setLevel(0);f.advance(1200);await f.flush();assert.equal(f.requests.length,1);f.voice.stop();f.resolveRequest();await f.flush();assert.equal(f.commands.length,0);f.close();

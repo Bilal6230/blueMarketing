@@ -55,12 +55,13 @@ w.ErpAssistantVoice=function(ui){
   const token=generation;processing=true;clearIdle();cleanupCapture();ui.expression('thinking');state(strings('Processing… microphone paused.','Command process ho rahi hai… mic band hai.'));
   try{
    let message=localText(text||'');
+   if(/^(?:task manag(?:ment|emant)|task management) openguru[.!]?$/i.test(message))message='Task management open karo';
    if(!audio&&!message){processing=false;resume();return;}
    if(!audio&&finished(message)){detect(message);ui.append(message,true);goodbye();return;}
    if(!audio)detect(message);
-   // Browser English text is already usable offline. Transliterating script or
-   // Roman Urdu cleanup in live mode uses one bounded normalization call.
-   if(audio||(/[\u0600-\u06ff\u0900-\u097f]/u.test(message)||(replyLanguage==='ur'&&ui.config()?.mode==='live'))){
+   // Latin-script browser results go straight to the semantic interpreter.
+   // Only non-Latin script needs the bounded transliteration call.
+   if(audio||/[\u0600-\u06ff\u0900-\u097f]/u.test(message)){
     if(audio&&(!audio.size||audio.size>4*1024*1024))throw new Error('Recording is empty or too large. Try a shorter command.');
     pending=ui.request(audio,message,'auto');
     const response=await pending;pending=null;if(!active||token!==generation)return;
@@ -107,16 +108,20 @@ w.ErpAssistantVoice=function(ui){
   if(!w.navigator.mediaDevices?.getUserMedia||!w.MediaRecorder||!Audio){fail('Hands-free recording requires localhost or HTTPS and a supported browser.');return;}
   starting=true;
   try{
-   const media=await w.navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+   const media=await w.navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:{ideal:1}}});
    if(!active||token!==generation||processing||queued){media.getTracks().forEach(t=>t.stop());return;}stream=media;
    context=new Audio();await context.resume();if(!active||token!==generation)return;
    if(context.state==='suspended')throw new Error('Browser paused microphone audio. Click the mic to restart.');
    const analyser=context.createAnalyser();analyser.fftSize=2048;context.createMediaStreamSource(media).connect(analyser);
-   const samples=new Float32Array(analyser.fftSize);let started=0,lastVoice=0,voiced=0,discard=false,chunks=[],utteranceReview=null;
+   const samples=new Float32Array(analyser.fftSize);let started=0,lastVoice=0,voiced=0,discard=false,chunks=[],utteranceReview=null,noiseFloor=.004;
    frameTimer=setInterval(()=>{
     if(!active||token!==generation||processing||queued)return;
     analyser.getFloatTimeDomainData(samples);let power=0;for(const v of samples)power+=v*v;
-    const loud=Math.sqrt(power/samples.length)>0.018,now=Date.now();
+    const level=Math.sqrt(power/samples.length),now=Date.now();
+    // Adaptive low noise floor catches softer syllables without uploading idle noise.
+    const threshold=Math.max(.012,Math.min(.035,noiseFloor*2.8));
+    const loud=level>threshold;
+    if(!recorder&&!loud)noiseFloor=.95*noiseFloor+.05*level;
     if(loud){
      if(!recorder){
       try{
@@ -134,7 +139,7 @@ w.ErpAssistantVoice=function(ui){
     }
     if(recorder&&recorder.state==='recording'){
      if(now-started>28000){discard=true;ui.append(strings('That command was too long. Please repeat it in one shorter sentence.','Command bohat lambi thi. Dobara mukhtasar bolain.'));clearInterval(frameTimer);recorder.stop();}
-     else if(now-lastVoice>1000){clearInterval(frameTimer);recorder.stop();}
+     else if(now-lastVoice>1100){clearInterval(frameTimer);recorder.stop();}
     }
    },50);
   }catch(error){if(active&&token===generation)fail(error?.message||'Microphone permission denied or unavailable.');}

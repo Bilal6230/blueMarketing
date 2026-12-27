@@ -193,6 +193,9 @@ final class ErpModuleCatalogTest extends TestCase
         self::assertSame('finance.daily-vouchers.index.CDR',$this->catalog->matchDirect('Cash Payment Voucher open karo'));
         self::assertSame('booking.plot.recovery_list',$this->catalog->matchDirect('Please open Project Recovery report'));
         self::assertSame('employee-tasks.index',$this->catalog->matchDirect('task management open karu'));
+        self::assertSame('employee-tasks.index',$this->catalog->matchDirect('task managment openguru'));
+        self::assertSame('dashboard',$this->catalog->matchDirect('Show me dashboard.'));
+        self::assertSame('dashboard',$this->catalog->matchDirect('I would like to open the dashboard'));
         foreach(['save employee attendance','delete tasks','do not open user directory','open /admin/user','open tasks then submit','open https://example.test', 'submit cash payment voucher','employee attendance'] as $command) {
             self::assertNull($this->catalog->matchDirect($command),$command);
         }

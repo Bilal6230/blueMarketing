@@ -42,5 +42,5 @@
 <script src="{{ asset('js/erp-assistant-drag.js') }}?v=1"></script>
 <script src="{{ asset('js/erp-assistant-module-forms.js') }}?v=4"></script>
 <script src="{{ asset('js/erp-assistant-directory-queries.js') }}?v=1"></script>
-<script src="{{ asset('js/erp-assistant-voice.js') }}?v=4"></script>
-<script src="{{ asset('js/erp-assistant.js') }}?v=11"></script>
+<script src="{{ asset('js/erp-assistant-voice.js') }}?v=5"></script>
+<script src="{{ asset('js/erp-assistant.js') }}?v=12"></script>

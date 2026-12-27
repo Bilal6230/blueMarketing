@@ -154,7 +154,7 @@ final class AssistantSettings
     {
         if ($v['mode'] === 'mock') return;
         $key = $this->usageKey();
-        if (RateLimiter::tooManyAttempts($key, (int)$v['daily_limit'])) abort(429, 'Assistant daily request limit reached.');
-        if (RateLimiter::increment($key, 86400) > (int)$v['daily_limit']) abort(429, 'Assistant daily request limit reached.');
+        if (RateLimiter::tooManyAttempts($key, (int)$v['daily_limit'])) abort(429, 'ERP assistant daily request allowance reached. Clear page and form-opening commands still work.', ['X-Assistant-Remaining'=>'0']);
+        if (RateLimiter::increment($key, 86400) > (int)$v['daily_limit']) abort(429, 'ERP assistant daily request allowance reached. Clear page and form-opening commands still work.', ['X-Assistant-Remaining'=>'0']);
     }
 }

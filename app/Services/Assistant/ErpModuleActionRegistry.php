@@ -49,14 +49,29 @@ final class ErpModuleActionRegistry
         return $labels;
     }
 
-    /** Cheap exact aliases; paraphrases and messages containing values go to the configured model. */
-    public function matchDirect(string $message): ?string
+    /** Whole known create-form requests only. No fields, negations, or guessed targets. */
+    public function matchDirect(string $message, bool $explicitOnly=false): ?string
     {
+        if (mb_strlen($message)>300 || (str_contains($message,'\\') || preg_match('~[?=/:;#\d]~u',$message))
+            || preg_match('/\b(?:not|never|don.t|dont|nahi|nhi|nai|mat|without|except|then|and|or|if|unless|save|submit|approve|delete|remove|edit|update|cancel|reject)\b/iu',$message)) return null;
         $needle=$this->normalized($message);
+        $name=preg_quote($this->normalized(app(AssistantSettings::class)->displayName()),'/');
+        $needle=preg_replace('/^(?:(?:hi|hello|hey|salam) +)?(?:'.$name.'|robin)[ ,!]+/u','',$needle)??$needle;
+        $needle=preg_replace('/^(?:(?:please|kindly|mujhe|mujhy|mujhay) +)+/u','',$needle)??$needle;
+        $needle=preg_replace('/^(?:i (?:want|need|would like) to |can you |could you |would you |let me |please )/u','',$needle)??$needle;
+        $needle=preg_replace('/^(add|create|register|define|prepare) (?:a |an |the )?(?:new )?/u','$1 ',$needle)??$needle;
+        $needle=preg_replace('/ (?:please|kindly)$/u','',$needle)??$needle;
+        $roman=null;
+        if (preg_match('/^(.+?) (?:add|create|register|bana|bna) (?:kar(?:o|u| do)|kr(?:o|u| do)|do)$/uD',$needle,$m)) {
+            $roman=preg_replace('/^(?:(?:aik|ek|ak|new|naya|nayi) +)+/u','',$m[1])??$m[1];
+        }
+        $candidates=[$needle];
+        if ($roman!==null) $candidates[]='add '.$roman;
+        if ($explicitOnly && $roman===null && !preg_match('/^(?:add|create|register|define|prepare) /u',$needle)) return null;
         $matched=[];
         foreach ($this->entries() as $key=>$entry) {
             foreach ([$entry['label'],...($entry['aliases']??[])] as $alias) {
-                if ($needle===$this->normalized($alias)) {
+                if (in_array($this->normalized($alias),$candidates,true)) {
                     $matched[]=$key;
                     break;
                 }

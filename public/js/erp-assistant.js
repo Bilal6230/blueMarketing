@@ -32,8 +32,8 @@ $(function(){
  function append(text,user){ if(!text)return;if(!user)text=conversational(text); $('<div class="erp-ai-message">').toggleClass('is-user',!!user).text(text).appendTo($messages);while($messages.children().length>30)$messages.children().first().remove();$messages.scrollTop($messages[0].scrollHeight); }
  function show(open){if(!open){voice?.stop();reviewed=null;}$panel.prop('hidden',!open);$root.find('.erp-ai-float').attr('aria-expanded',String(open));}
  function expression(state){$(document).trigger('erp:assistant:expression',[state]);}
- function setBusy(value){busy=value;expression(value?'thinking':'idle');$root.find('[data-ai-form] [type=submit],[data-ai-example],[data-ai-reset]').prop('disabled',value);$mic.prop('disabled',value&&!voice?.active);$review.prop('disabled',value);if(!value){$state.text(cfg&&cfg.remaining!=null?cfg.remaining+' provider requests remaining today':'');voice?.resume();}}
- function failure(xhr,fallback){expression('error');const msg=conversational(xhr?.responseJSON?.message||fallback);append(msg,false);if($.blueUiFeedback)$.blueUiFeedback.outcome('error',msg,'Assistant error',$root.closest('.modal').length?$root.closest('.modal')[0]:'body');}
+ function setBusy(value){busy=value;expression(value?'thinking':'idle');$root.find('[data-ai-form] [type=submit],[data-ai-example],[data-ai-reset]').prop('disabled',value);$mic.prop('disabled',value&&!voice?.active);$review.prop('disabled',value);if(!value){$state.text(cfg&&cfg.remaining!=null?cfg.remaining+' ERP requests left today (provider limits separate)':'');voice?.resume();}}
+ function failure(xhr,fallback){expression('error');const left=xhr?.getResponseHeader?.('X-Assistant-Remaining');if(cfg&&left!=null&&/^\d+$/.test(left))cfg.remaining=Number(left);const msg=conversational(xhr?.responseJSON?.message||fallback);append(msg,false);if($.blueUiFeedback)$.blueUiFeedback.outcome('error',msg,'Assistant error',$root.closest('.modal').length?$root.closest('.modal')[0]:'body');}
  function remaining(r){if(cfg&&r&&Object.prototype.hasOwnProperty.call(r,'remaining'))cfg.remaining=r.remaining;}
  function disableAssistant(){
   voice?.stop();clearDraft();show(false);cfg=null;$messages.empty();$root.prop('hidden',true);
@@ -189,6 +189,7 @@ $(function(){
     // active session available for the user's corrected next request.
     if(accessDenied(x)){disableAssistant();setBusy(false);return;}
     if(![403,422].includes(x?.status)||/authorized active project/i.test(x?.responseJSON?.message||''))voice?.stop();
+    if(x?.status===429){$input.val(message);}
     failure(x,'Assistant unavailable. Please try again.');setBusy(false);
    });
  }
@@ -233,7 +234,7 @@ $(function(){
   request:(audio,text,language)=>{
    const data=audio?new FormData():{_token:$('meta[name=csrf-token]').attr('content'),project:cfg.project,text,language};
    if(audio){data.append('_token',$('meta[name=csrf-token]').attr('content'));data.append('project',cfg.project);data.append('language',language);data.append('audio',audio,audio.type.includes('mp4')?'command.m4a':audio.type.includes('ogg')?'command.ogg':'command.webm');}
-   return $.ajax({url:$root.attr(audio?'data-audio':'data-normalize'),method:'POST',data,processData:!audio,contentType:audio?false:'application/x-www-form-urlencoded; charset=UTF-8',dataType:'json',headers:{Accept:'application/json'}}).fail(x=>{if(accessDenied(x))disableAssistant();});
+   return $.ajax({url:$root.attr(audio?'data-audio':'data-normalize'),method:'POST',data,processData:!audio,contentType:audio?false:'application/x-www-form-urlencoded; charset=UTF-8',dataType:'json',headers:{Accept:'application/json'}}).fail(x=>{if(accessDenied(x))disableAssistant();else{const left=x?.getResponseHeader?.('X-Assistant-Remaining');if(cfg&&left!=null&&/^\d+$/.test(left))cfg.remaining=Number(left);}});
   }
  });
  $mic.on('click',function(){if(!cfg)return;if(voice?.active){voice.stop();return;}if(!busy){show(true);if(voice)voice.start();else failure(null,'Voice session unavailable. Type the command instead.');}});
