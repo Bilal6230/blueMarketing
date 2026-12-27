@@ -12,23 +12,16 @@
   <button type="button" class="erp-ai-sidebar-launch" data-ai-sidebar aria-label="Open {{ $assistantDisplayName }} sidebar" title="Open {{ $assistantDisplayName }} sidebar" aria-expanded="false" aria-controls="erp-ai-panel"><i class="fas fa-columns" aria-hidden="true"></i><span>AI</span></button>
   <section id="erp-ai-panel" class="erp-ai-panel" aria-label="{{ $assistantDisplayName }} AI assistant" hidden>
     <header class="erp-ai-header"><span class="erp-ai-avatar">@include('admin.partials.erp-assistant-mascot')</span>
-      <div class="erp-ai-heading"><strong data-ai-name>{{ $assistantDisplayName }}</strong><small data-ai-mode>ERP Assistant</small></div>
+      <div class="erp-ai-heading" title="ERP Assistant"><strong data-ai-name>{{ $assistantDisplayName }}</strong><small data-ai-mode class="erp-ai-sr-only">ERP Assistant</small><small data-ai-state data-ai-quiet role="status"></small></div>
       <button type="button" class="erp-ai-icon erp-ai-layout-switch" data-ai-layout-switch title="Expand to sidebar" aria-label="Expand to sidebar" aria-pressed="false"><i class="fas fa-expand-alt" aria-hidden="true"></i></button>
       <button type="button" class="erp-ai-icon" data-ai-reset title="Clear draft" aria-label="Clear draft"><i class="fas fa-redo-alt"></i></button>
       <button type="button" class="erp-ai-icon" data-ai-toggle aria-label="Close {{ $assistantDisplayName }}"><i class="fas fa-minus"></i></button>
     </header>
-    <div class="erp-ai-notice" data-ai-notice></div>
     <div class="erp-ai-messages" data-ai-messages role="log" aria-live="polite"></div>
     <div class="erp-ai-examples" data-ai-choice hidden aria-label="Choose task type">
       <button type="button" class="erp-ai-chip" data-ai-example="Simple">Simple task</button>
       <button type="button" class="erp-ai-chip" data-ai-example="Scheduled">Scheduled task</button>
     </div>
-    <div class="erp-ai-examples" data-ai-task-examples>
-      <button type="button" class="erp-ai-chip" data-ai-example="Show employee tasks">Tasks</button>
-      <button type="button" class="erp-ai-chip" data-ai-example="Create a task">New task</button>
-      <button type="button" class="erp-ai-chip" data-ai-example="Show schedules">Schedules</button>
-    </div>
-    <div class="erp-ai-examples"><button type="button" class="erp-ai-chip" data-ai-example="Open dashboard">Dashboard</button></div>
     <button type="button" class="erp-ai-review" data-ai-review hidden><i class="fas fa-check-circle mr-1"></i> Review &amp; Save</button>
     <div class="erp-ai-documents" data-ai-documents hidden aria-label="Uploaded documents">
       <div class="erp-ai-document-info">Choose extracted file parts to include with your next instruction. In live mode, selected text is sent to the configured AI provider; uploads alone do not call AI.</div>
@@ -42,15 +35,14 @@
       <textarea name="command" maxlength="2000" rows="2" aria-label="Command" placeholder="Type or speak a command…"></textarea>
       <button type="submit" aria-label="Send command" class="erp-ai-send"><i class="fas fa-paper-plane"></i></button>
     </form>
-    <div class="erp-ai-footer"><div data-ai-state role="status"></div></div>
   </section>
 </div>
-<link rel="stylesheet" href="{{ asset('css/erp-assistant.css') }}?v=3">
+<link rel="stylesheet" href="{{ asset('css/erp-assistant.css') }}?v=4">
 <link rel="stylesheet" href="{{ asset('css/erp-assistant-mascot.css') }}?v=1">
-<link rel="stylesheet" href="{{ asset('css/erp-assistant-drag.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/erp-assistant-drag.css') }}?v=2">
 <script src="{{ asset('js/erp-assistant-mascot.js') }}?v=1"></script>
-<script src="{{ asset('js/erp-assistant-drag.js') }}?v=2"></script>
+<script src="{{ asset('js/erp-assistant-drag.js') }}?v=3"></script>
 <script src="{{ asset('js/erp-assistant-module-forms.js') }}?v=5"></script>
 <script src="{{ asset('js/erp-assistant-directory-queries.js') }}?v=2"></script>
 <script src="{{ asset('js/erp-assistant-voice.js') }}?v=5"></script>
-<script src="{{ asset('js/erp-assistant.js') }}?v=15"></script>
+<script src="{{ asset('js/erp-assistant.js') }}?v=16"></script>

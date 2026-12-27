@@ -7,8 +7,6 @@
 #erp-assistant .erp-ai-panel[data-ai-panel-positioned]{overflow-y:auto;overscroll-behavior:contain}
 #erp-assistant .erp-ai-panel[data-ai-panel-positioned] .erp-ai-messages{min-height:52px}
 #erp-assistant .erp-ai-panel[data-ai-panel-positioned] .erp-ai-header,
-#erp-assistant .erp-ai-panel[data-ai-panel-positioned] .erp-ai-notice,
-#erp-assistant .erp-ai-panel[data-ai-panel-positioned] .erp-ai-composer,
-#erp-assistant .erp-ai-panel[data-ai-panel-positioned] .erp-ai-footer{flex-shrink:0}
+#erp-assistant .erp-ai-panel[data-ai-panel-positioned] .erp-ai-composer{flex-shrink:0}
 #erp-assistant[data-ai-dragging] .erp-ai-panel{animation:none!important;transition:none!important}
 #erp-assistant .erp-ai-drag-help{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}

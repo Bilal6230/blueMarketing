@@ -90,6 +90,7 @@ $(function(){
   const side=currentLayout()==='sidebar';
   $float.attr('aria-expanded',String(panelOpen&&!side));
   $sidebar.attr('aria-expanded',String(panelOpen&&side)).prop('hidden',panelOpen&&side);
+  document.body.classList.toggle('erp-ai-docked',panelOpen&&side);
  }
  function finishClose(){
   if(closeTimer!==null){clearTimeout(closeTimer);closeTimer=null;}
@@ -116,6 +117,15 @@ $(function(){
   closeTimer=setTimeout(finishClose,460);
  }
 
+ // No idle status/footer row: keep budget and voice text accessible and in
+ // the compact header tooltip. Only real activity or limit warnings show inline.
+ function compactStatus(){
+  const text=$state.text().trim(),mode=$root.find('[data-ai-mode]').text();
+  const quiet=!text||/^Voice session (off\.|band hai\.)$/i.test(text)||(/^ERP daily allowance:/i.test(text)&&!/limited/i.test(text));
+  $state.attr('title',text).attr('data-ai-quiet',quiet?'':null);
+  $root.find('.erp-ai-heading').attr('title',[mode,text].filter(Boolean).join(' · '));
+ }
+ if(window.MutationObserver&&$state.length)new MutationObserver(compactStatus).observe($state[0],{childList:true,subtree:true,characterData:true});
  function expression(state){$(document).trigger('erp:assistant:expression',[state]);}
  function allowanceLabel(){
   if(!cfg||cfg.remaining==null)return '';
@@ -153,7 +163,7 @@ $(function(){
  }
  function failure(xhr,fallback){expression('error');observeProviderFailure(xhr);const msg=conversational(xhr?.responseJSON?.message||fallback);append(msg,false);if($.blueUiFeedback)$.blueUiFeedback.outcome('error',msg,'Assistant error',$root.closest('.modal').length?$root.closest('.modal')[0]:'body');}
  function disableAssistant(){
-  voice?.stop();clearDraft();show(false,null,true);cfg=null;renderDocuments([]);$messages.empty();$root.prop('hidden',true);
+  voice?.stop();clearDraft();show(false,null,true);cfg=null;renderDocuments([]);$messages.empty();$root.prop('hidden',true);document.body.classList.remove('erp-ai-docked','erp-ai-layout-ready');
  }
  function accessDenied(x){return x?.status===403&&/assistant is disabled|robin access is inactive|assistant.*settings changed/i.test(x?.responseJSON?.message||'');}
  function safeDestination(plan){
@@ -238,8 +248,7 @@ $(function(){
    $panel.attr('aria-label',name+' AI assistant');
    $panel.find('[data-ai-toggle]').attr('aria-label','Close '+name);
    $root.find('#erp-ai-drag-help').text('Drag to move '+name+'. With focus on this button, use arrow keys to move, Shift and arrow keys to move farther, or Home to reset the position. Press Enter or Space to open or close.');$root.find('[data-ai-mode]').text(r.mode==='mock'?'Local mock · no API usage':'Smart ERP Assistant');
-   $root.find('[data-ai-task-examples]').prop('hidden',r.task_access===false);
-   $root.find('[data-ai-notice]').text(r.mode==='mock'?'Local testing mode: supported mock commands, no paid AI requests.':'Natural queries use the configured AI; clear ERP actions can run locally. Review before saving.');
+   document.body.classList.add('erp-ai-layout-ready');
    $root.prop('hidden',false);if(!$messages.children().length)append(language()==='ur'?'Assalam o alaikum! Page kholne, report ke filters ya ERP action ke liye command dein. Main aap ki kya madad kar sakta hun?':'Hello! Ask me to open a page, apply report or directory filters, or prepare an ERP action. What can I help with?');
    setBusy(false);
    if(handoff){url.searchParams.delete('assistant_handoff');history.replaceState(null,'',url.toString());}

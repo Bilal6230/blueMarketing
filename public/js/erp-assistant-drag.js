@@ -64,10 +64,16 @@ function mount(){
  function docked(view){
   if(root.getAttribute('data-ai-layout')!=='sidebar')return false;
   clearPosition(panel);panel.removeAttribute('data-ai-panel-positioned');
-  panel.style.setProperty('--erp-ai-drawer-top',view.top+'px');
-  panel.style.setProperty('--erp-ai-drawer-right',Math.max(0,(window.innerWidth||view.width)-view.left-view.width)+'px');
+  // Desktop docks begin immediately below the same fixed navbar as the left
+  // navigation, leaving it visible. On phones the chat takes the visual viewport.
+  const shell=document.body.classList.contains('bm-capsule-shell');
+  const desktop=shell&&(window.innerWidth||view.width)>=900;
+  const bar=desktop?document.querySelector('.main-header.navbar'):null;
+  const top=clamp(Math.max(view.top,bar?.getBoundingClientRect().bottom||0),view.top,view.top+view.height-1);
+  panel.style.setProperty('--erp-ai-drawer-top',top+'px');
+  panel.style.setProperty('--erp-ai-drawer-right',desktop?'0px':Math.max(0,(window.innerWidth||view.width)-view.left-view.width)+'px');
   panel.style.setProperty('--erp-ai-drawer-width',view.width+'px');
-  panel.style.setProperty('--erp-ai-drawer-height',view.height+'px');
+  panel.style.setProperty('--erp-ai-drawer-height',Math.max(1,view.top+view.height-top)+'px');
   return true;
  }
  function positionPanel(view,icon){
@@ -205,7 +211,10 @@ function mount(){
   });
   parentObserver.observe(document.body,{childList:true,subtree:true});
  }
- if(window.ResizeObserver)new ResizeObserver(schedule).observe(panel);
+ if(window.ResizeObserver){
+  const observer=new ResizeObserver(schedule);observer.observe(panel);
+  const nav=document.querySelector('.main-header.navbar');if(nav)observer.observe(nav);
+ }
  saved=readPosition();schedule();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});

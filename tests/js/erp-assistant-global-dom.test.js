@@ -51,7 +51,7 @@ $('#areaForm').on('submit',function(e){e.preventDefault();const form=this;if(!$.
 for(const file of ['blue-validation-feedback.js','blue-ui-feedback.js','erp-assistant-mascot.js','erp-assistant-module-forms.js','erp-assistant.js'])w.eval(read('public/js/'+file));
 const wait=()=>new Promise(r=>setTimeout(r,100));function say(m){$('[data-ai-form] textarea').val(m);$('[data-ai-form]').trigger('submit');}
 (async()=>{
- await wait();assert.equal($('#erp-assistant').prop('hidden'),false);assert.equal($('[data-ai-task-examples]').prop('hidden'),true);
+ await wait();assert.equal($('#erp-assistant').prop('hidden'),false);assert.equal($('[data-ai-task-examples]').length,0);
  $('[data-ai-toggle]').first().trigger('click');say('Test quota');await wait();
  assert.match($('[data-ai-state]').text(),/ERP daily allowance: 79/);
  assert.match($('[data-ai-state]').text(),/AI model limited/);
