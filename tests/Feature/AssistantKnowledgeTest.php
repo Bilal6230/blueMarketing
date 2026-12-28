@@ -79,6 +79,49 @@ final class AssistantKnowledgeTest extends TestCase
         }
     }
 
+    public function test_built_in_workflow_guidance_is_available_with_no_admin_guidance(): void
+    {
+        [$modules,$actions]=$this->labels();
+        $knowledge=app(AssistantKnowledge::class);
+        $cases=[
+            'Cash in Hand party ledger this month'=>'Party Ledger, head account, party account, Cash Book and Bank Book',
+            'New booking proposal'=>'Plot Management, Proposal to Draft to Sale',
+            'find customer lead by name'=>'All Leads, customer name search, CRM status and assignment',
+            'create simple employee task'=>'Employee Task Management, simple or scheduled task and assignment',
+            'Employee Attendance report current month'=>'Employee attendance machine, history, review and payroll preview',
+            'Main Accounts and Party Accounts'=>'Main, Party, Joint Accounts and Account Groups',
+            'Stock entries purchase bill'=>'Stock entries, inward outward movement, purchase/sale bills, stock report',
+            'Labour Attendance site'=>'Labour Management, global labour master, sites, contractors and attendance',
+            'Official Dispatch Register draft letter'=>'Official Dispatch Register, inward outward letters, draft and delivery',
+            'System Settings service integrations'=>'System Settings, service integrations, mobile branding, financial configuration',
+        ];
+        foreach($cases as $query=>$heading){
+            $prompt=$knowledge->instruction(['knowledge_guidance'=>[]],$query,[],$modules,$actions,[]);
+            self::assertStringContainsString('BUILT-IN ERP WORKFLOW GUIDANCE',$prompt,$query);
+            self::assertStringContainsString($heading,$prompt,$query);
+            self::assertStringContainsString('SECURITY IS NON-NEGOTIABLE',$prompt,$query);
+            self::assertLessThan(28000,strlen($prompt),$query);
+            $excerpt=explode("\nBUILT-IN ERP WORKFLOW GUIDANCE (native catalog and security rules remain authoritative):\n",$prompt,2)[1];
+            $excerpt=explode("\nNative task intents:",$excerpt,2)[0];
+            $excerpt=explode("\nDate reports:",$excerpt,2)[0];
+            self::assertLessThanOrEqual(2300,strlen(trim($excerpt)),$query);
+        }
+        $prompt=$knowledge->instruction([],'Cash in Hand party ledger this month',[],$modules,$actions,[]);
+        self::assertStringNotContainsString('Official Dispatch Register, inward outward letters, draft and delivery',$prompt);
+    }
+
+    public function test_guide_has_all_domains_and_is_not_a_mandatory_command_list(): void
+    {
+        $guide=file_get_contents(base_path('docs/ai/ERP_OPERATING_GUIDE.md'));
+        preg_match_all('/^## ([a-z]+)$/m',$guide,$chapters);
+        self::assertSame(array_keys(AssistantKnowledge::GROUPS),array_values(array_intersect(array_keys(AssistantKnowledge::GROUPS),$chapters[1])));
+        self::assertCount(count(AssistantKnowledge::GROUPS),$chapters[1]);
+        preg_match_all('/^### /m',$guide,$sections);
+        self::assertGreaterThanOrEqual(30,count($sections[0]));
+        self::assertStringContainsString('not a set of mandatory commands',$guide);
+        self::assertStringContainsString('Stock Entries record physical IN/OUT movement',$guide);
+    }
+
     public function test_factual_docs_and_source_map_are_present(): void
     {
         $base=base_path('docs/ai');$map=json_decode(file_get_contents($base.'/ACTION_CATALOG.json'),true,16,JSON_THROW_ON_ERROR);

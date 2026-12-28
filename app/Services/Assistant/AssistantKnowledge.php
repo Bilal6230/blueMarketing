@@ -15,6 +15,9 @@ final class AssistantKnowledge
     private const FILES=['crm'=>'CRM','finance'=>'FINANCE','booking'=>'BOOKING','tasks'=>'EMPLOYEE_TASKS',
         'attendance'=>'ATTENDANCE','definitions'=>'DEFINITIONS','stock'=>'STOCK','labour'=>'LABOUR',
         'correspondence'=>'CORRESPONDENCE','admin'=>'ADMIN'];
+    private const GUIDE_MAX_BYTES=64000;
+    private const GUIDE_SECTION_MAX_BYTES=1500;
+    private const GUIDE_CONTEXT_MAX_BYTES=2300;
     private const STOP=['a','an','the','of','to','for','and','or','in','on','at','me','my','all','only','new','add','create','show','open','view','list','find','report','prepare','edit','update','current','give','display','this','that','it','is','ka','ki','ke','ko','se','mein','main','mujhe','mujhy','mujhay','dikhao','dikha','dekhna','dekhao','karu','karo','karen','kr','krwao','karna','mera','meri','hai','ha'];
 
     public function instruction(array $settings,string $message,array $draft,array $moduleLabels,array $actionLabels,array $context): string
@@ -26,6 +29,9 @@ final class AssistantKnowledge
             if(isset(self::FILES[$group]))$text.="\n".$this->read('modules/'.self::FILES[$group].'.md');
         }
         $text.="\n".$this->read('UI_DESIGN_RULES.md');
+        $workflows=$this->workflowReferences($message,$draft,$context,$selected['groups']);
+        if($workflows!=='')$text.="\nBUILT-IN ERP WORKFLOW GUIDANCE (native catalog and security rules remain authoritative):\n".$workflows;
+
         if(!in_array('tasks',$selected['groups'],true)){
             $text.="\nNative task intents: list_tasks,list_schedules,create_choice,create_task,create_schedule,view_task,edit_task,status_task,timer_task,archive_task,edit_schedule,toggle_schedule,continue. Fields: employee,task,title,description,priority,start_date,due_date,status,completion_note,proof,delay_reason,timer_action,minutes,note,repeat_every,repeat_unit,next_run_at,ends_at,due_after_days,is_active,filter_status,search,task_scope,list_period,from_date,to_date,schedule_status,next_from,ends_before. New task without type -> create_choice; simple -> create_task; repeating -> create_schedule. Do not invent an identity, confuse timer with voice, or repeat a resolved type question.";
         }
@@ -94,20 +100,81 @@ final class AssistantKnowledge
             'focus_index'=>['modules'=>$focusModules,'actions'=>$focusActions]];
     }
 
+    /** The guide is version-controlled text, not administrator/user input. */
+    private function guideSections(): array
+    {
+        $guide=$this->read('ERP_OPERATING_GUIDE.md',self::GUIDE_MAX_BYTES);
+        $guide=str_replace("\r\n","\n",$guide);
+        $chapters=preg_split('/^## ([a-z]+)[ \t]*$/m',$guide,-1,PREG_SPLIT_DELIM_CAPTURE);
+        $groups=[];
+        for($i=1;$i<count($chapters);$i+=2){
+            $group=$chapters[$i];
+            abort_unless(isset(self::GROUPS[$group])&&!isset($groups[$group]),503,'Assistant workflow guidance is unavailable.');
+            $parts=preg_split('/^### ([^\n]+)$/m',$chapters[$i+1]??'',-1,PREG_SPLIT_DELIM_CAPTURE);
+            $groups[$group]=[];
+            for($j=1;$j<count($parts);$j+=2){
+                $heading=trim($parts[$j]);$body=trim($parts[$j+1]??'');
+                abort_unless($heading!==''&&$body!==''&&strlen($heading)+strlen($body)<=self::GUIDE_SECTION_MAX_BYTES,503,'Assistant workflow guidance is unavailable.');
+                $groups[$group][]=['heading'=>$heading,'body'=>$body];
+            }
+            abort_unless($groups[$group]!==[],503,'Assistant workflow guidance is unavailable.');
+        }
+        abort_unless(count($groups)===count(self::GROUPS),503,'Assistant workflow guidance is unavailable.');
+        return $groups;
+    }
+
+    /** Only small, relevant excerpts enter inference; the complete guide is never sent. */
+    private function workflowReferences(string $message,array $draft,array $context,array $groups): string
+    {
+        $guide=$this->guideSections();
+        if(!$groups)return '';
+        $query=$this->normalize(mb_substr($message,0,2000).' '.mb_substr((string)($context['clarification']['request']??''),0,400));
+        $words=$this->words($query);
+        $draftAction=(string)($draft['action']??'');
+        $ranked=[];
+        foreach($groups as $group){
+            foreach($guide[$group]??[] as $index=>$section){
+                $score=4*$this->score($query,$words,$section['heading'])+$this->score($query,$words,$section['body']);
+                if($draftAction!==''&&str_contains($section['body'],$draftAction))$score+=20;
+                $ranked[$group][]=['score'=>$score,'index'=>$index,'text'=>$section['heading']."\n".$section['body']];
+            }
+            if(isset($ranked[$group]))usort($ranked[$group],fn($a,$b)=>($b['score']<=>$a['score'])?:($a['index']<=>$b['index']));
+        }
+        // First passage per relevant domain; second passage only if there is
+        // room and genuine overlap. No full document, external retrieval or
+        // additional provider call. The primary domain retains priority.
+        $candidates=[];
+        foreach($ranked as $sections)$candidates[]=$sections[0];
+        if(count($candidates)===1){
+            $sections=reset($ranked);
+            if(isset($sections[1])&&$sections[1]['score']>0)$candidates[]=$sections[1];
+        }
+        $text='';
+        foreach($candidates as $section){
+            $next=($text===''?'':"\n\n").$section['text'];
+            if(strlen($text)+strlen($next)<=self::GUIDE_CONTEXT_MAX_BYTES)$text.=$next;
+        }
+        return $text;
+    }
+
     private function group(string $key,string $label): string
     {
         $k=strtolower($key);
         return match(true){
-            str_starts_with($k,'crm.'),str_starts_with($k,'report.crm-'),str_starts_with($k,'report.lead'),str_contains($k,'lead'),str_contains($k,'crm-')=>'crm',
-            str_starts_with($k,'finance.'),str_starts_with($k,'journal.'),str_starts_with($k,'sales.voucher'),str_starts_with($k,'commision.'),str_starts_with($k,'payment_schedule.'),str_contains($k,'accounting.'),str_contains($k,'voucher'),str_contains($k,'ledger'),str_contains($k,'cash-book'),str_contains($k,'bank-book'),str_contains($k,'trial-balance'),str_contains($k,'bank-deposit'),str_contains($k,'bank-withdrawal'),str_contains($k,'plot-receipt')=>'finance',
-            str_starts_with($k,'booking.'),str_contains($k,'plot'),str_contains($k,'booking')=>'booking',
+            str_starts_with($k,'setting.'),str_starts_with($k,'user.'),str_starts_with($k,'role.'),str_starts_with($k,'permission.'),
+            in_array($k,['dashboard','my-profile.edit','notifications.center','module.index','activity-audit.index','landing-page.admin.index','filemanager','accounting.accountant'],true)=>'admin',
+            str_starts_with($k,'correspondence'),str_contains($k,'letter')=>'correspondence',
+            str_starts_with($k,'crm.'),str_starts_with($k,'report.crm-'),str_starts_with($k,'report.lead'),str_contains($k,'lead'),str_contains($k,'crm-'),$k==='report.users'=>'crm',
+            str_starts_with($k,'booking.'),str_starts_with($k,'project.plot.'),str_contains($k,'booking'),in_array($k,['create-plot','create-block','edit-current-plot','query-plots'],true)=>'booking',
             str_contains($k,'task'),str_contains($k,'recurrence')=>'tasks',
             str_contains($k,'labour'),str_contains($k,'contractor'),$k==='create-site'=>'labour',
             str_contains($k,'attendance'),str_contains($k,'payroll')=>'attendance',
             str_contains($k,'stock')=>'stock',
-            str_contains($k,'correspondence'),str_contains($k,'letter')=>'correspondence',
-            str_starts_with($k,'project.'),str_starts_with($k,'staff.'),str_starts_with($k,'employee-definitions.'),str_starts_with($k,'area.'),str_starts_with($k,'dealers.'),preg_match('/account|employee|sector|project|dealer|area|block|staff/',$k)===1=>'definitions',
-            str_starts_with($k,'setting.'),str_starts_with($k,'user.'),str_starts_with($k,'role.'),str_starts_with($k,'permission.'),$k==='dashboard'=>'admin',
+            str_starts_with($k,'accounting.'),str_starts_with($k,'project.'),str_starts_with($k,'staff.'),str_starts_with($k,'employee-definitions.'),str_starts_with($k,'area.'),str_starts_with($k,'dealers.')=>'definitions',
+            str_starts_with($k,'finance.'),str_starts_with($k,'journal.'),str_starts_with($k,'sales.voucher'),str_starts_with($k,'commision.'),str_starts_with($k,'payment_schedule.'),
+            str_contains($k,'voucher'),str_contains($k,'ledger'),str_contains($k,'cash-book'),str_contains($k,'bank-book'),str_contains($k,'trial-balance'),
+            str_contains($k,'bank-deposit'),str_contains($k,'bank-withdrawal'),str_contains($k,'plot-receipt'),$k==='report.check',$k==='approvals.finance.index'=>'finance',
+            preg_match('/account|employee|sector|project|dealer|area|block|staff/',$k)===1=>'definitions',
             default=>'general',
         };
     }
@@ -132,10 +199,10 @@ final class AssistantKnowledge
         return $score;
     }
 
-    private function read(string $relative): string
+    private function read(string $relative,int $maxBytes=16000): string
     {
         $path=base_path('docs/ai/'.$relative);$size=is_file($path)?filesize($path):false;
-        abort_unless(is_int($size)&&$size>0&&$size<=16000,503,'Assistant project knowledge is unavailable. Contact an administrator.');
+        abort_unless(is_int($size)&&$size>0&&$size<=$maxBytes,503,'Assistant project knowledge is unavailable. Contact an administrator.');
         $content=file_get_contents($path);
         abort_unless(is_string($content)&&mb_check_encoding($content,'UTF-8'),503,'Assistant project knowledge is unavailable. Contact an administrator.');
         return $content;

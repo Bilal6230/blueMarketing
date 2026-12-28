@@ -115,6 +115,9 @@ final class SystemSettingsRenderingTest extends TestCase
             ->assertOk()
             ->assertSee('id="si-table"', false)
             ->assertSee('id="erp-assistant-config"', false)
+            ->assertSee('Built-in ERP knowledge')
+            ->assertSee('No manual setup or upload is required.')
+            ->assertSee('Optional company-specific guidance')
             ->assertSee(asset($custom), false)
             ->assertDontSee('Default loading image');
 

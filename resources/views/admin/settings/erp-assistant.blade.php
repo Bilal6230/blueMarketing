@@ -47,8 +47,19 @@
           <div class="small text-muted">All users share the global allowance. Blank means no additional cap; 0 blocks a dimension. Provider limits remain separate.</div>
         </section>
         <section data-ai-settings-panel="knowledge" hidden>
+          <div class="border rounded p-2 mb-3" data-ai-builtin-knowledge>
+            <div class="d-flex align-items-center justify-content-between flex-wrap">
+              <strong>Built-in ERP knowledge</strong><span class="badge badge-success">Automatic</span>
+            </div>
+            <div class="small text-muted mt-1">Project workflows, rules and examples are maintained in the application and loaded automatically for each relevant request. No manual setup or upload is required.</div>
+            <div class="d-flex flex-wrap mt-2">
+              @foreach(\App\Services\Assistant\AssistantKnowledge::GROUPS as $knowledgeGroup)
+                <span class="badge badge-light border mr-1 mb-1">{{ $knowledgeGroup }}</span>
+              @endforeach
+            </div>
+          </div>
           <div class="d-flex align-items-center justify-content-between mb-2">
-            <span class="small text-muted">Approved guidance only. Core rules and permissions cannot be overridden. Never enter credentials or sensitive record data.</span>
+            <div><strong class="small">Optional company-specific guidance</strong><div class="small text-muted">Only add extra terminology or business preferences. Core rules and permissions cannot be overridden. Never enter credentials or sensitive record data.</div></div>
             @can('update setting')<button type="button" class="btn btn-sm btn-outline-primary ml-2" data-ai-guidance-add><i class="fas fa-plus mr-1"></i> Add guidance</button>@endcan
           </div>
           <div data-ai-guidance-list></div>

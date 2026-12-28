@@ -301,6 +301,9 @@ final class ErpAssistantTest extends TestCase
         Http::assertSent(function($r){
             $body=json_encode($r->data());
             return $r->url()==='https://api.groq.com/openai/v1/chat/completions'&&$r->hasHeader('Authorization','Bearer gsk_test_only')
+                &&str_contains($body,'BUILT-IN ERP WORKFLOW GUIDANCE')
+                &&str_contains($body,'Employee Task Management, simple or scheduled task and assignment')
+                &&!str_contains($body,'Official Dispatch Register, inward outward letters, draft and delivery')
                 &&!str_contains($body,'Foreign secret')&&!str_contains($body,'gsk_test_only')&&!str_contains($body,'admin@example.test');
         });
         $this->assertDatabaseCount('employee_tasks',3);
