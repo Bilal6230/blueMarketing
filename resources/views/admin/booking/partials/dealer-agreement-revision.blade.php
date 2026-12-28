@@ -11,22 +11,29 @@
 <div class="form-group"><label>Reason for revision</label><textarea class="form-control" name="reason" required maxlength="2000" rows="2"></textarea></div><div class="form-group"><label>Supporting attachment (optional, PDF/JPG/PNG)</label><input class="form-control" type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png"></div><div class="revision-error text-danger" role="alert"></div><button type="submit" class="btn btn-primary btn-sm">Submit for approval</button></form>
 @endif
 <hr><h6>Revision history</h6>
+@foreach($initial ?? [] as $origin)
+<div class="border rounded p-3 mb-2">
+<strong>Initial agreement</strong>
+<p class="mb-1">Agreed commission: {{ $origin->new_values['terms']['agreed_amount'] ?? '—' }}</p>
+<p class="mb-0">Recorded by {{ $actors[$origin->user_id] ?? 'Unavailable user' }} · {{ $origin->created_at }} · {{ $origin->reason }}</p>
+</div>
+@endforeach
 @forelse(array_reverse($history) as $entry)
 @php($event=$entry['request'])
 @php($decision=$entry['decision'])
 <div class="border rounded p-3 mb-2 revision-history"><strong>Request #{{ $event->id }} — {{ $decision?($decision->operation===\App\Services\Booking\DealerAgreementRevision::APPROVE?'Approved':'Rejected'):'Pending' }}</strong>
 <p class="mb-1">Original: {{ $event->old_values['agreed_amount'] }} | Proposed: {{ $event->new_values['terms']['agreed_amount'] }} ({{ $event->new_values['terms']['commission_type'] }}, {{ $event->new_values['terms']['basis'] }}, {{ $event->new_values['terms']['percentage']??'—' }})</p>
-<p class="mb-1">Requested by #{{ $event->user_id }} · {{ $event->created_at }} · {{ $event->reason }}</p>
+<p class="mb-1">Requested by {{ $actors[$event->user_id] ?? 'Unavailable user' }} · {{ $event->created_at }} · {{ $event->reason }}</p>
 @if(!empty($event->new_values['attachment']))
 <a href="{{ route('booking.dealer-revisions.attachment',[$agreement->id,$event->id]) }}">Download supporting attachment</a>
 @endif
 @if($decision)
-<p class="mb-0">Decision by #{{ $decision->user_id }} · {{ $decision->created_at }} · {{ $decision->reason }}</p>
+<p class="mb-0">Decision by {{ $actors[$decision->user_id] ?? 'Unavailable user' }} · {{ $decision->created_at }} · {{ $decision->reason }}</p>
 @elseif(auth()->user()->can('approve dealer agreement revision'))
 <form class="revision-form mt-2" method="POST" action="{{ route('booking.dealer-revisions.decide',[$agreement->id,$event->id]) }}">
 @csrf
 <div class="form-group"><label>Decision</label><select name="action" class="form-control">
-@if($active)
+@if($active && (int)auth()->id() !== (int)$event->user_id)
 <option value="approve">Approve</option>
 @endif
 <option value="reject">Reject</option></select></div><div class="form-group"><label>Decision reason</label><textarea class="form-control" name="reason" required maxlength="2000" rows="2"></textarea></div><div class="revision-error text-danger" role="alert"></div><button class="btn btn-primary btn-sm" type="submit">Save decision</button>
@@ -34,5 +41,5 @@
 @endif
 </div>
 @empty
-<p class="text-muted">No revision history.</p>
+@if(empty($initial))<p class="text-muted">No recorded revision history. Initial historical terms may not have a source audit.</p>@endif
 @endforelse

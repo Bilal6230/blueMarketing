@@ -188,7 +188,13 @@ final class RecordActivityAudit
 
     private function sensitiveMutation(string $route): bool
     {
-        if (preg_match('/^(?:user|role|permission|project\.zone|project\.plot|area|dealers)\.(?:store|update|destroy|status|status\.toggle)$/', $route)) {
+        // Explicit write routes only: many POST routes elsewhere are data
+        // lookups, previews, filter options or directory requests.
+        if (preg_match('/^(?:user|role|permission|project|project\.zone|project\.plot|project\.plot\.blocks|area|dealers|employee-definitions|accounting\.types|correspondence\.templates)\.(?:store|update|destroy|status|status\.toggle)$/', $route)
+            || preg_match('/^accounting\.(?:head|subhead|group|category)_(?:store|update|destroy|assign_head|merge_apply)$/', $route)
+            || in_array($route, ['staff.save','correspondence.templates.defaults','employee-attendance.prepare',
+                'employee-attendance.refresh-unreviewed','employee-attendance.review','employee-payroll.snapshot',
+                'employee-payroll.payment.link'], true)) {
             return true;
         }
         if (str_starts_with($route, 'setting.') || str_starts_with($route, 'finance.voucher-settings.')

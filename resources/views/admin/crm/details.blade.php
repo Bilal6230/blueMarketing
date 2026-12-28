@@ -169,7 +169,7 @@
                                                             style="{{ isset($c->call_status) && $c->call_status !== null ? Setting::getColorCard($c->call_status) : '' }}">
                                                             <span
                                                                 class="badge {{ isset($c->call_status) && $c->call_status !== null ? Setting::getColorClass($c->call_status) : '' }}">
-                                                                {{ isset($c->call_status) && $c->call_status !== null ? Setting::getCallStatus($c->call_status) : 'N/A' }}
+                                                                {{ isset($c->call_status) && $c->call_status !== null ? Setting::getCallStatus($c->call_status) : 'System activity' }}
                                                             </span>
                                                             <span
                                                                 class="badge">{{ \App\Services\Crm\FollowUpStatus::display($c->created_at) }}</span>

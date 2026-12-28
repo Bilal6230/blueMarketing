@@ -53,7 +53,10 @@ final class DealerAgreementRevisionController extends Controller
         $p=$this->project($r);[$agreement,$booking]=$service->context($p,$id);
         $history=$service->history($p,$booking->id,$id);
         $version=$service->version($agreement,$booking);
-        return response()->view('admin.booking.partials.dealer-agreement-revision',compact('agreement','booking','history','version'))->header('Cache-Control','private, no-store');
+        $initial=$service->initialHistory($p,(int)$booking->id,$id);
+        $ids=collect($initial)->pluck('user_id')->merge(collect($history)->map(fn($row)=>$row['request']->user_id))->merge(collect($history)->map(fn($row)=>$row['decision']?->user_id))->filter()->unique();
+        $actors=DB::table('users')->whereIn('id',$ids)->pluck('name','id');
+        return response()->view('admin.booking.partials.dealer-agreement-revision',compact('agreement','booking','history','version','initial','actors'))->header('Cache-Control','private, no-store');
     }
     public function store(Request $r,Revision $service,int $id)
     {

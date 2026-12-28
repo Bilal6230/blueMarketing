@@ -36,6 +36,7 @@ final class ProposalWriter
             'expected_version'=>$id===null?'prohibited':'required|string|size:64',
             'project_id'=>'prohibited','dealer_id'=>'prohibited','dealers'=>'prohibited',
             'converted_booking_id'=>'prohibited','status'=>'prohibited',
+            'sales_employee_id'=>'nullable|integer|min:1',
         ])->validate();
         return DB::transaction(function()use($project,$input,$actor,$data,$id){
             $town=Project::whereKey($project)->where('is_active',1)->lockForUpdate()->firstOrFail();
@@ -64,6 +65,9 @@ final class ProposalWriter
                 'rate_source'=>$inventory['rate_source'],
                 'facing_charge_name'=>$inventory['facing_name'],
             ];
+            $prior=$existing?->snapshot['sales_employee']??null;
+            $snapshot['sales_employee']=array_key_exists('sales_employee_id',$data)
+                ? SalesAttribution::resolve($actor,$project,$data['sales_employee_id'],$prior) : $prior;
             $values=['project_id'=>$project,'customer_id'=>$buyer->id,'plot_id'=>$plot->id,
                 'valid_until'=>$data['valid_until'],'total_price'=>$terms['pricing']['total_price'],
                 'snapshot'=>$snapshot];

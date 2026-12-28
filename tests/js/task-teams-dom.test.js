@@ -23,7 +23,7 @@ const wait=()=>new Promise(r=>setTimeout(r,35));
  await wait();
  const $modal=$('#bm-task-teams'),$form=$modal.find('form'),$submit=$form.find('button[type=submit]'),
        $picker=$form.find('[data-team-picker]'),$status=$form.find('[data-team-status]'),$manager=$form.find('[name=manager_id]'),
-       $empty=$form.find('[data-team-empty]'),$search=$form.find('[data-team-search]'),$stale=$form.find('[data-team-stale]');
+       $empty=$form.find('[data-team-empty]'),$search=$form.find('[data-team-search]'),$stale=$form.find('[data-team-stale]'),$noEligible=$form.find('[data-team-no-eligible]');
  async function open(payload){
   $('[data-task-teams]').trigger('click');await wait();
   assert.equal($modal.hasClass('show'),true);assert.equal($form.find('[data-task-team-loading]').prop('hidden'),false);
@@ -68,6 +68,25 @@ const wait=()=>new Promise(r=>setTimeout(r,35));
  await open({managers:fixture.managers,employees:[],teams:fixture.teams});$manager.val('8').trigger('change');
  assert.equal($stale.prop('hidden'),false);assert.equal($submit.prop('disabled'),false);
  $form.trigger('submit');await wait();assert.match(confirmations[2].html.textContent,/Revoke all/);
+ resolver(false);await wait();assert.equal(posts.length,2);
+ // Each candidate manager's own profile is excluded only for that manager.
+ const selfFixture={managers:[{...fixture.managers[0],own_profile_ids:[22]},{...fixture.managers[1],own_profile_ids:[21]}],
+  employees:[...fixture.employees,{id:22,name:'Manager profile',employee_code:'M-22'}],
+  teams:[{manager_id:8,employee_profile_ids:[20,22]},{manager_id:9,employee_profile_ids:[21]}]};
+ await open(selfFixture);$manager.val('8').trigger('change');
+ assert.equal($form.find('input[value=22]').length,0);
+ assert.equal($form.find('input[value=20]').prop('checked'),true);
+ assert.equal($stale.prop('hidden'),false);
+ assert.match($status.text(),/1 selected of 2/);
+ $manager.val('9').trigger('change');
+ assert.equal($form.find('input[value=21]').length,0);
+ assert.equal($form.find('input[value=22]').length,1);
+ assert.equal($stale.prop('hidden'),false);
+ await open({managers:selfFixture.managers,employees:[selfFixture.employees[2]],teams:[{manager_id:8,employee_profile_ids:[22]}]});
+ $manager.val('8').trigger('change');
+ assert.equal($picker.prop('hidden'),true);assert.equal($noEligible.prop('hidden'),false);
+ assert.equal($submit.prop('disabled'),false);assert.equal($stale.prop('hidden'),false);
+ $form.trigger('submit');await wait();assert.match(confirmations[3].html.textContent,/Revoke all/);
  resolver(false);await wait();assert.equal(posts.length,2);
  // Request errors are visible and retryable, never silently treated as an empty list.
  $('[data-task-teams]').trigger('click');await wait();listRequest.reject({status:500});await wait();

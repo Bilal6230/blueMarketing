@@ -40,7 +40,8 @@
           data-status-url="{{ route('employee-tasks.status',$task) }}" data-collaboration-url="{{ route('employee-tasks.collaboration.show',$task) }}"
           data-task-clock-row data-task-clock-id="{{ $task->id }}" data-task-clock-start="{{ $clock['timer_started_at'] }}"
           data-task-clock-deadline="{{ $clock['deadline_at'] }}" data-task-clock-tracked="{{ $clock['tracked_seconds'] }}"
-          data-task-clock-final="{{ $finalized ? 1 : 0 }}" data-task-clock-completed="{{ $task->status==='completed' ? $task->completed_at?->toISOString() : '' }}" data-task-clock-status="{{ $statusLabel }}"
+          data-task-clock-final="{{ $finalized ? 1 : 0 }}" data-task-clock-completed="{{ $clock['completion_at'] }}" data-task-clock-late="{{ $clock['late_completed'] ? $clock['late_seconds'] : '' }}"
+          data-task-clock-deadline-local="{{ $clock['deadline_local'] }}" data-task-clock-completion-local="{{ $clock['completion_local'] }}" data-task-clock-status="{{ $statusLabel }}"
           data-status="{{ $task->status }}" data-task-status-options="{{ implode(',',$statusOptions) }}" data-timer-url="{{ route('employee-tasks.timer',$task) }}" data-timer-running="{{ $timerRunning ? 1 : 0 }}" data-timer-actor="{{ (int)$task->timer_actor_id === (int)auth()->id() ? 1 : 0 }}">
         <td data-task-col="id">{{ $task->id }}</td>
         <td data-task-col="task" data-directory-value="{{ $task->title }} {{ $task->description }}">
@@ -67,7 +68,7 @@
         </td>
         <td data-task-col="start" data-directory-value="{{ $task->start_date?->format('Y-m-d') }}">{{ $task->start_date?->format('d M Y') ?? '—' }}</td>
         <td data-task-col="due" data-directory-value="{{ $task->due_date?->format('Y-m-d') }}">
-          <span data-task-clock-due-date class="{{ ($clock['overdue'] || $clock['late_completed']) ? 'text-danger font-weight-bold' : '' }}">{{ $task->due_date?->format('d M Y') ?? '—' }}</span>
+          <span data-task-clock-due-date title="{{ $clock['deadline_local'] ? 'Due date inclusive; overdue from '.$clock['deadline_local'] : 'No deadline' }}" class="{{ ($clock['overdue'] || $clock['late_completed']) ? 'text-danger font-weight-bold' : '' }}">{{ $task->due_date?->format('d M Y') ?? '—' }}</span>
           <span data-task-clock-deadline-display class="bm-task-clock bm-task-clock-deadline{{ ($clock['overdue'] || $clock['late_completed']) ? ' is-overdue' : '' }}" @if(!$countdownVisible) hidden @endif>
             <i class="fas fa-hourglass-half" aria-hidden="true"></i> <span data-task-clock-deadline-label>{{ $clock['late_completed'] ? 'Completed late by' : ($clock['overdue'] ? 'Overdue by' : 'Due in') }}</span> <span data-task-clock-deadline-value>{{ \App\Support\Crm\TaskClock::formatSeconds(($clock['late_completed'] ? $clock['late_seconds'] : ($clock['overdue'] ? $clock['overdue_seconds'] : (int)$clock['remaining_seconds']))) }}</span>
           </span>
@@ -179,6 +180,7 @@
     <span data-task-clock-deadline-display class="bm-task-clock bm-task-clock-deadline" hidden>
       <i class="fas fa-hourglass-half" aria-hidden="true"></i> <span data-task-clock-deadline-label>Due in</span> <span data-task-clock-deadline-value></span>
     </span>
+    <small class="d-block text-muted mt-2" data-task-clock-evidence hidden></small>
    </div>
    <div class="mb-3"><label>Execution history</label><div class="border rounded p-2" data-detail="execution_history" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto"></div></div>
    <div><label>Completion / Rework Note</label><div class="border rounded p-3 bm-task-view-text" data-detail="completion_note"></div></div>
@@ -210,8 +212,9 @@
       No active employee profiles are available in this project. Go to <strong>Definitions &amp; Settings → Staff &amp; Employee</strong> and create or activate the employee profiles here (a login user alone is not an employee profile). Then reopen Manage Task Teams.
       @can('read employee')<a class="btn btn-sm btn-outline-dark ml-1" href="{{ route('staff.index') }}">Open Staff &amp; Employee</a>@endcan
      </div>
+     <div data-team-no-eligible class="alert alert-info mb-0" hidden>No other active employees are available for this manager. Their own employee profile is automatically excluded from their monitored team.</div>
      <small data-team-stale class="text-warning" hidden>Some previous assignments are no longer eligible. Saving will remove those assignments.</small>
-     <small class="form-text text-muted">Clearing a previously assigned team revokes its task access.</small>
+     <small class="form-text text-muted">A manager’s own employee profile is excluded. Clearing a previously assigned team revokes its monitored task access.</small>
     </div>
    </div>
    <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary" disabled>3. Review &amp; Save</button></div>
@@ -223,8 +226,8 @@
 @push('style')<link rel="stylesheet" href="{{ asset('css/employee-task-modern.css') }}?v=10">@endpush
 @push('script')
 <script src="{{ asset('js/blue-multi-directory.js') }}?v=3"></script>
-<script src="{{ asset('js/employee-task-clock.js') }}?v=2"></script>
+<script src="{{ asset('js/employee-task-clock.js') }}?v=3"></script>
 <script src="{{ asset('js/blue-repeat-directory.js') }}?v=20"></script>
 <script src="{{ asset('js/employee-task-collaboration.js') }}?v=1"></script>
-@if($canConfigureTeams ?? false)<script src="{{ asset('js/employee-task-teams.js') }}?v=2"></script>@endif
+@if($canConfigureTeams ?? false)<script src="{{ asset('js/employee-task-teams.js') }}?v=3"></script>@endif
 @endpush

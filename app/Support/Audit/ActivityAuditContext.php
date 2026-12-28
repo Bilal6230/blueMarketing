@@ -47,7 +47,11 @@ final class ActivityAuditContext
      */
     public static function globalRoute(?string $route): bool
     {
-        return in_array($route, ['erp-assistant.save','erp-assistant.admin.user-limits'], true) || (bool) preg_match('/^(?:user\.|role\.|permission\.|area\.|project\.zone\.|project\.(?:store|update|destroy|select_town)$|setting\.(?:store|update|destroy|employee-app-|service-integrations\.))/', $route ?? '');
+        // Head and party master definitions may be shared across projects;
+        // never expose their global changes to a project-only audit reader.
+        return in_array($route, ['erp-assistant.save','erp-assistant.admin.user-limits'], true)
+            || (bool) preg_match('/^accounting\.(?:head|subhead)_(?:store|update|destroy)$/', $route ?? '')
+            || (bool) preg_match('/^(?:user\.|role\.|permission\.|area\.|project\.zone\.|project\.(?:store|update|destroy|select_town)$|setting\.(?:store|update|destroy|employee-app-|service-integrations\.))/', $route ?? '');
     }
 
     public static function write(int $auditId, ?int $project, bool $global = false): void

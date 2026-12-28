@@ -14,9 +14,9 @@
 <div class="content-header"><div class="container-fluid"><div class="row mb-2 align-items-center"><div class="col-sm-8"><h1 class="m-0">Revision & Amendment Report</h1><small>{{ $project->project }} · Recorded revision and amendment events · PKR</small></div><div class="col-sm-4 text-right"><a href="{{ route('booking.financial-dashboard') }}" class="btn btn-outline-primary btn-sm">Financial Dashboard</a></div></div></div></div>
 <section class="content"><div class="container-fluid"><div class="row"><div class="col-12"><div class="card bm-account-card">
 <div class="bm-modern-export-toolbar bm-export-placeholder">@foreach(['Copy','CSV','Excel','PDF','Print','Column Visibility'] as $label)<button type="button" class="bm-modern-export-btn" disabled>{{ $label }}</button>@endforeach</div>
-<div class="px-3 py-2 small text-muted">Each row is a recorded audit event. Requested and rejected commission amounts are proposals, not posted financial movements. Booking labels reflect available current identity.</div>
+<div class="px-3 py-2 small text-muted">Each row is a recorded audit event. Requested and rejected commission amounts are proposals, not posted financial movements. Customer labels use the booking buyer snapshot when available.</div>
 <div class="card-body table-responsive bm-account-table-wrap"><table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
-<thead><tr>@foreach(['Audit ID','Date','Booking','Plot','Customer','Category','Operation','Status','Previous Amount','Proposed / Updated Amount','Difference','Actor ID','Action'] as $label)<th>{{ $label }}</th>@endforeach</tr></thead>
+<thead><tr>@foreach(['Audit ID','Date','Booking','Plot','Customer','Category','Operation','Status','Previous Amount','Proposed / Updated Amount','Difference','Actor','Action'] as $label)<th>{{ $label }}</th>@endforeach</tr></thead>
 <tbody>
 @foreach($rows as $row)
 <tr>@foreach(['id','date','booking','plot','customer','category','operation','status'] as $key)<td>{{ $row[$key] }}</td>@endforeach

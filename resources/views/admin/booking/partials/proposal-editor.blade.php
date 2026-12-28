@@ -27,6 +27,13 @@
 <p class="text-warning">The original plot is no longer available. Select an available plot and review the pricing and payment schedule before saving.</p>
 @endif
 <p class="proposal-availability text-warning"></p>
+<div class="form-group"><label for="proposal-sales-employee">Sales Employee</label>
+@php($salesId=$s['sales_employee']['user_id']??null)
+<select id="proposal-sales-employee" class="form-control proposal-search" name="sales_employee_id" @disabled($salesId && !($salesEmployees??collect())->contains('id',$salesId) && !auth()->user()->hasRole('superadmin') && !auth()->user()->can('assign lead'))>
+<option value="">Not attributed</option>
+@if($salesId && !($salesEmployees??collect())->contains('id',$salesId))<option value="{{ $salesId }}" selected>{{ $s['sales_employee']['name']??'Previously recorded employee' }} (recorded)</option>@endif
+@foreach($salesEmployees??[] as $employee)<option value="{{ $employee->id }}" @selected($salesId===$employee->id)>{{ $employee->name }}</option>@endforeach
+</select><small class="text-muted">Employee credited with this sale, not the booking operator.</small></div>
 <div class="form-group"><label>Proposal terms</label><textarea name="proposal_terms" class="form-control" rows="3" maxlength="2000" style="height:auto">{{ $s['proposal_terms']??'' }}</textarea></div>
 </div>
 <div class="tab-pane" id="proposal-pricing"><div class="row">

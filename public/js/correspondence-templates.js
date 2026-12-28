@@ -19,6 +19,11 @@ async function load(){
  try{
  const result=await api('?page='+page+'&search='+encodeURIComponent(el('corSearch').value));if(token!==requestNo)return;
  rows.replaceChildren();last=result.last_page;page=result.current_page;
+ const defaults=result.default_templates;
+ if(defaults){
+  $('#corDefaultsStatus').text(defaults.installed+' of '+defaults.available+' built-in notices installed; '+defaults.missing+' available to install'+(defaults.archived?' ('+defaults.archived+' archived; will not be restored).':'.'));
+  $('#corDefaults').prop('disabled',defaults.missing===0);
+ }
  for(const item of result.data){
  const tr=document.createElement('tr');for(const key of ['name','category','language']){const td=document.createElement('td');td.textContent=item[key];tr.append(td);}
  const actions=document.createElement('td');
@@ -36,7 +41,18 @@ function syncSave(){el('corSaveTemplate').style.setProperty('display',(editing?r
 function startNew(){editing=null;syncSave();replace('<p><br></p>');el('corSaveTemplate').textContent='Save as template';}
 el('corManage').onclick=()=>{page=1;manager.showModal();load();};
 el('corNew').onclick=()=>{if(confirm('Start a blank template and discard editor changes?')){startNew();manager.close();}};
-el('corDefaults').onclick=async()=>{try{await api('/defaults','POST',{});toast('Default notices installed; existing edits preserved.');page=1;await load();}catch(e){toast(e.message,true);}};
+$('#corDefaults').on('click',async function(){
+ const button=$(this);
+ if(button.prop('disabled'))return;
+ if(!$.blueUiFeedback){toast('Confirmation unavailable. Refresh before continuing.',true);return;}
+ if(!await $.blueUiFeedback.confirm({target:manager,title:'Install missing default notices?',text:'Only missing built-in templates will be added to this project. Existing edits and archived notices will be preserved. No notices will be issued.',confirmText:'Install'}))return;
+ button.prop('disabled',true);
+ try{
+  const result=await $.ajax({url:url+'/defaults',method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':root.dataset.csrf},dataType:'json'});
+  await $.blueUiFeedback.outcome('success',result.added+' missing default notice(s) installed.',undefined,manager);
+  page=1;await load();
+ }catch(e){button.prop('disabled',false);await $.blueUiFeedback.outcome('error',e.responseJSON?.message||e.message||'Unable to install missing notices.',undefined,manager);}
+});
 el('corSearch').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{page=1;load();},250);};
 el('corPrev').onclick=()=>{if(page>1){page--;load();}};el('corNext').onclick=()=>{if(page<last){page++;load();}};
 root.querySelectorAll('[data-cor-close]').forEach(b=>b.onclick=()=>el(b.dataset.corClose).close());

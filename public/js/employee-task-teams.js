@@ -5,7 +5,7 @@
       $employees=$form.find('[data-team-employees]'),$picker=$form.find('[data-team-picker]'),$search=$form.find('[data-team-search]'),
       $submit=$form.find('button[type=submit]'),$status=$form.find('[data-team-status]'),$empty=$form.find('[data-team-empty]'),
       $stale=$form.find('[data-team-stale]'),$noMatches=$form.find('[data-team-no-matches]'),
-      $managerHelp=$form.find('[data-task-team-manager-help]'),teams=[],staff=[],ready=false,busy=false;
+      $managerHelp=$form.find('[data-task-team-manager-help]'),$noEligible=$form.find('[data-team-no-eligible]'),teams=[],staff=[],managers=[],ready=false,busy=false;
   if(!$modal.length)return;
   function failure(xhr,message){$.blueUiFeedback.failure($form,xhr,message);}
   function selected(){
@@ -14,18 +14,24 @@
    return Array.from(new Set(teams.filter(t=>String(t.manager_id)===manager)
     .flatMap(t=>Array.isArray(t.employee_profile_ids)?t.employee_profile_ids:[]).map(String)));
   }
+  function eligibleStaff(){
+   var id=String($manager.val()||''),manager=managers.find(u=>String(u.id)===id);
+   var excluded=new Set((Array.isArray(manager?.own_profile_ids)?manager.own_profile_ids:[]).map(String));
+   return manager?staff.filter(employee=>!excluded.has(String(employee.id))):[];
+  }
   function checked(){return $employees.find('input[type=checkbox]:checked');}
   function updateState(){
    var hasManager=ready&&!!$manager.val(),assigned=selected(),eligible=$employees.find('input[type=checkbox]'),current=checked().length;
    var eligibleIds=new Set(eligible.map(function(){return this.value;}).get());
-   $picker.prop('hidden',!hasManager||!staff.length);$empty.prop('hidden',!ready||!!staff.length);
+   $picker.prop('hidden',!hasManager||!eligible.length);$empty.prop('hidden',!ready||!!staff.length);
+   $noEligible.prop('hidden',!hasManager||!staff.length||!!eligible.length);
    $stale.prop('hidden',!hasManager||!assigned.some(id=>!eligibleIds.has(id)));
    $submit.prop('disabled',busy||!hasManager||(!current&&!assigned.length));
    eligible.prop('disabled',busy||!hasManager);
    $search.prop('disabled',busy||!hasManager);
    $manager.prop('disabled',busy||!ready||$manager.find('option').length<=1);
    $status.text(!ready?'Select a manager once task teams are loaded.':!hasManager?'Select a manager first. '+staff.length+' active employee profile(s) available.':
-    staff.length?current+' selected of '+staff.length+' active employee profiles. Tick the employees this manager should monitor.':
+    staff.length?current+' selected of '+eligible.length+' eligible employee profiles. Tick the other employees this manager should monitor.':
       '0 active employee profiles available in this project.');
   }
   function filterEmployees(){
@@ -37,25 +43,25 @@
    $noMatches.prop('hidden',!term||!!matches);
   }
   function applyTeam(){
-   var ids=selected();$employees.find('input[type=checkbox]').each(function(){this.checked=ids.includes(this.value);});
+   var ids=selected();$employees.empty();
+   eligibleStaff().forEach(function(employee){
+    var $item=$('<label class="d-flex align-items-center border-bottom py-2 mb-0">');
+    var $box=$('<input type="checkbox" name="employee_profile_ids[]" class="mr-2">').val(employee.id).prop('checked',ids.includes(String(employee.id)));
+    $item.append($box,$('<span>').text(employee.name+(employee.employee_code?' ('+employee.employee_code+')':'')));$employees.append($item);
+   });
    $search.val('');filterEmployees();updateState();
   }
   function load(){
    if(busy)return;
-   busy=true;ready=false;teams=[];staff=[];$manager.empty().append($('<option>').val('').text('Select manager'));
+   busy=true;ready=false;teams=[];staff=[];managers=[];$manager.empty().append($('<option>').val('').text('Select manager'));
    $employees.empty();$managerHelp.text('');$search.val('');$noMatches.prop('hidden',true);
    $form.find('[data-task-team-error]').prop('hidden',true);$form.find('[data-task-team-loading]').prop('hidden',false);updateState();
    $.getJSON($form.attr('data-list-url')).done(function(data){
     teams=Array.isArray(data.teams)?data.teams:[];
     staff=Array.isArray(data.employees)?data.employees:[];
-    var managers=Array.isArray(data.managers)?data.managers:[];
+    managers=Array.isArray(data.managers)?data.managers:[];
     managers.forEach(user=>$manager.append($('<option>').val(user.id).text(user.name)));
     if(!managers.length)$managerHelp.text('No active non-admin users with Employee Task Read permission in this project. Check Administration → Users and Roles.');
-    staff.forEach(function(employee){
-     var $item=$('<label class="d-flex align-items-center border-bottom py-2 mb-0">');
-     var $box=$('<input type="checkbox" name="employee_profile_ids[]" class="mr-2">').val(employee.id);
-     $item.append($box,$('<span>').text(employee.name+(employee.employee_code?' ('+employee.employee_code+')':'')));$employees.append($item);
-    });
     $manager.val('');ready=true;applyTeam();
    }).fail(function(){$form.find('[data-task-team-error]').prop('hidden',false);}).always(function(){
     busy=false;$form.find('[data-task-team-loading]').prop('hidden',true);updateState();

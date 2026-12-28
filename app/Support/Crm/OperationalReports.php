@@ -13,7 +13,7 @@ use Illuminate\Validation\Rule;
 final class OperationalReports
 {
     public const REPORTS = [
-        'staff'=>'Staff Performance', 'targets'=>'Target-wise', 'activity'=>'Daily Activity',
+        'staff'=>'Staff Performance', 'overall'=>'Employee Overall Summary', 'targets'=>'Target-wise', 'activity'=>'Daily Activity',
         'overdue'=>'Overdue / Missed Follow-up', 'source'=>'Lead Source', 'funnel'=>'Conversion Funnel',
         'status'=>'Lead Status Summary', 'lost'=>'Lost / Not Interested', 'transfers'=>'Lead Transfer / Shift',
         'monitor'=>'Monitor Report', 'untouched'=>'Untouched / Unscheduled Leads', 'identity'=>'Duplicate / Identity Review',
@@ -127,7 +127,7 @@ final class OperationalReports
         $d=validator($input,[
             'report'=>['nullable',Rule::in(array_keys(self::REPORTS))], 'project'=>'nullable|integer|in:'.$project,
             'from'=>'nullable|date_format:Y-m-d','to'=>'nullable|date_format:Y-m-d',
-            'employee'=>'nullable|integer|min:1','monitor'=>'nullable|integer|min:1',
+            'employee'=>($input['report']??null)==='overall'?['nullable','regex:/^(?:[1-9]\d*|profile-[1-9]\d*)$/D']:['nullable','integer','min:1'],'monitor'=>'nullable|integer|min:1',
             'source'=>'nullable|string|max:40','priority'=>'nullable|string|max:40','days'=>'nullable|integer|min:1|max:365',
         ])->validate();
         $report=$d['report']??'staff';
@@ -136,12 +136,22 @@ final class OperationalReports
         $to=$d['to']??$today->toDateString();
         $start=self::date($from)->startOfDay(); $end=self::date($to)->endOfDay();
         abort_unless($start <= $end && $start->diffInDays($end)<=367,422,'Select a date range of at most 367 days.');
+        if($report==='overall'){
+            if(!empty($d['source'])||!empty($d['priority'])||!empty($d['days'])){
+                throw \Illuminate\Validation\ValidationException::withMessages(['report'=>'Employee Overall Summary supports date, employee and team filters only.']);
+            }
+            $canTarget=$this->canTarget($actor,$project);
+            $bookingAllowed=$this->canBooking($actor)&&Schema::hasTable('bookings');
+            $overall=app(EmployeeOverallSummary::class)->data($actor,$project,$d,$start,$end,$canTarget,$bookingAllowed);
+            return $overall+['report'=>$report,'source'=>'','priority'=>'','days'=>7,'sources'=>[],'priorities'=>[],
+                'canTarget'=>$canTarget,'bookingAllowed'=>$bookingAllowed,'canReferral'=>false,'dealerOptions'=>[]];
+        }
         $within=fn($date)=>($date=self::date($date)) && $date->betweenIncluded($start,$end);
         $reference=$today->min($end);
         $employee=(int)($d['employee']??0); $monitor=(int)($d['monitor']??0);
         $source=$d['source']??''; $priority=$d['priority']??''; $days=(int)($d['days']??7);
         $users=User::withTrashed()->where('project_id',$project)->orderBy('name')->get(['id','name','status_id','deleted_at'])->keyBy('id');
-        $name=fn($id)=>$users->get((int)$id)?->name ?? 'Unassigned / unavailable';
+        $name=fn($id)=>$users->get((int)$id)?->name ?? ((int)$id>0?'Recorded employee unavailable':'Unassigned (no recorded employee)');
         $scoped=app(CustomerProfile::class)->scope($actor,$project);
         $allLeads=[]; $employeeOptions=[]; $monitorOptions=[]; $sources=[]; $priorities=[];
         $isSuper=$actor->hasRole('superadmin');
@@ -212,9 +222,9 @@ final class OperationalReports
         if($bookingAllowed){
             foreach(Booking::query()->where('project_id',$project)->whereIntegerInRaw('customer_id',$ids)
                 ->where('status','active')->where('cancel_status','0')->whereNull('cancel_posted_at')->whereNull('deleted_at')
-                ->where('booking_date','<=',$reference)->get(['id','customer_id','broker_id','booking_date','total_price','user_id']) as $b){
+                ->where('booking_date','<=',$reference)->get(array_merge(['id','customer_id','broker_id','booking_date','total_price','user_id'],Schema::hasColumn('bookings','agreement_details')?['agreement_details']:[])) as $b){
                 $bookings[(int)$b->id]=$b; $bookingByLead[(int)$b->customer_id][]=$b;
-                if($within($b->booking_date)){ $bookingByActor[(int)$b->user_id][]=$b; $bookingsPeriod[]=$b; }
+                if($within($b->booking_date)){ $salesEmployee=(int)($b->agreement_details['sales_employee']['user_id']??0); if($salesEmployee&&$users->has($salesEmployee))$bookingByActor[$salesEmployee][]=$b; $bookingsPeriod[]=$b; }
             }
         }
         $sale=fn($list)=>array_reduce($list,fn($sum,$b)=>bcadd($sum,(string)$b->total_price,2),'0.00');
@@ -254,7 +264,7 @@ final class OperationalReports
                             $target===null?null:self::rate($actual[$key],$target)]);
                     }
                 }
-                $notes=[$metricNote,'Targets match exact dates (day, week, month or custom period). Additional monitor/source/priority filters show achievement only, not unrelated total targets. Booking/sale attribution uses the recorded booking actor; only visible, approved active sales are counted.'];break;
+                $notes=[$metricNote,'Targets match exact dates (day, week, month or custom period). Additional monitor/source/priority filters show achievement only, not unrelated total targets. Booking/sale attribution uses the explicit Sales Employee, never the creating operator; only visible, approved active sales are counted.'];break;
             case 'activity':
                 $columns=['Employee','Date','Calls','WhatsApp','Meetings','Other activities','Site-visit outcomes','Follow-ups currently due'];
                 $daily=[];

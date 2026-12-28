@@ -3,6 +3,12 @@
 $(function(){
  const $scope=$('#crmOperationalScope'),$form=$('#crmOperationalTargetForm,#crmOperationalReferralForm'),$modal=$('#crmOperationalTarget,#crmOperationalReferral');
  if(!$scope.length)return;
+ const originalReport=$scope.find('[name=report]').val();
+ $scope.find('[name=report]').on('change',function(){
+   if(originalReport==='overall'||$(this).val()==='overall'){
+     $scope.find('[name=employee],[name=monitor],[name=source],[name=priority]').val('');
+   }
+ });
  // A report selection changes only the visible report, and applies the current date/filter scope explicitly.
  $scope.on('submit',function(e){
    const from=$scope.find('[name=from]').val(),to=$scope.find('[name=to]').val();

@@ -62,7 +62,11 @@
 <div class="modal-header"><h5 class="modal-title" id="noticeComposeTitle">Compose notice</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button></div>
 <div class="modal-body">
 <div class="notice-compose-grid"><section class="notice-compose-pane"><div class="notice-pane-title">Notice editor</div><div class="notice-editor-fields">
-<div class="row"><div class="col-md-6 form-group"><label for="noticeTemplate">Existing template</label><select id="noticeTemplate" class="form-control"><option value="">Custom notice</option></select></div><div class="col-md-6 form-group"><label for="noticeSubject">Subject</label><input id="noticeSubject" class="form-control" maxlength="250"></div></div>
+<div class="row"><div class="col-md-6 form-group"><label for="noticeTemplate">Existing template</label><select id="noticeTemplate" class="form-control"><option value="">Custom notice</option></select>
+@can('correspondence template view')
+<small class="form-text text-muted">More built-in templates are available from <a href="{{ route('correspondence.prototype') }}" target="_blank" rel="noopener">Letterhead Editor → Template Manager</a>. @can('correspondence template create') Use Install missing default notices in the selected project. @endcan</small>
+@endcan
+</div><div class="col-md-6 form-group"><label for="noticeSubject">Subject</label><input id="noticeSubject" class="form-control" maxlength="250"></div></div>
 <div class="form-group"><label for="noticeCategory">Notice type</label><select id="noticeCategory" class="form-control" required>@foreach(\App\Services\Correspondence\NoticeRequest::FINANCIAL_CATEGORIES as $category)<option value="{{ $category }}">{{ $category }}</option>@endforeach<option value="General Circular">General Circular</option><option value="Possession Notice">Possession Notice</option><option value="Development Charges Notice">Development Charges Notice</option></select></div>
 <div class="form-group"><label for="noticeIssueDeadline">Payment deadline (optional)</label><input id="noticeIssueDeadline" type="date" class="form-control" min="{{ now()->toDateString() }}"></div>
 <div class="form-group"><label>Insert variable</label><select id="noticeTag" class="form-control"><option value="">Choose variable</option>

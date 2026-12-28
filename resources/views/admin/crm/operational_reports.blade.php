@@ -32,7 +32,8 @@
   <div class="form-group"><label for="crm-project">Project (change in top selector)</label><input id="crm-project" class="form-control form-control-sm" readonly value="{{ $project->project }}"></div>
   <div class="form-group"><label for="crm-from">From</label><input id="crm-from" type="date" class="form-control form-control-sm" name="from" value="{{ $from }}" required></div>
   <div class="form-group"><label for="crm-to">To</label><input id="crm-to" type="date" class="form-control form-control-sm" name="to" value="{{ $to }}" required></div>
-  @foreach(['employee'=>['Employee',$employeeOptions,$employee], 'monitor'=>['Monitor',$monitorOptions,$monitor],'source'=>['Source',$sources,$source],'priority'=>['Priority',$priorities,$priority]] as $key=>[$label,$options,$value])
+  @foreach(['employee'=>['Employee',$employeeOptions,$employee], 'monitor'=>[$report==='overall'?'Team (manager)':'Monitor',$monitorOptions,$monitor],'source'=>['Source',$sources,$source],'priority'=>['Priority',$priorities,$priority]] as $key=>[$label,$options,$value])
+   @continue($report==='overall' && in_array($key,['source','priority']))
    <div class="form-group"><label for="crm-{{ $key }}">{{ $label }}</label><select id="crm-{{ $key }}" class="form-control form-control-sm" name="{{ $key }}"><option value="">All authorized</option>
     @foreach($options as $val=>$text)<option value="{{ $val }}" @selected((string)$val===(string)$value)>{{ $text }}</option>@endforeach
    </select></div>
@@ -43,7 +44,7 @@
  </form>
  <div class="report-definitions px-3 py-2 small">
   @foreach($notes as $note)<div>{{ $note }}</div>@endforeach
-  @if(!$bookingAllowed && in_array($report,['targets','dealer','visits','funnel']))<div><strong>Booking data unavailable:</strong> requires existing booking/report/accounting permissions.</div>@endif
+  @if(!$bookingAllowed && in_array($report,['overall','targets','dealer','visits','funnel']))<div><strong>Booking data unavailable:</strong> requires existing booking/report/accounting permissions.</div>@endif
   <div>Unavailable = required evidence or permission is absent; it does not mean zero.</div>
  </div>
  @include('admin.partials.table-export-placeholder')
@@ -99,5 +100,5 @@
 @endif
 @section('js')
 <script src="{{ asset('js/modern-account-directory.js') }}?v=crm-operational-report-1"></script>
-<script src="{{ asset('js/crm-operational-reports.js') }}?v=1"></script>
+<script src="{{ asset('js/crm-operational-reports.js') }}?v=2"></script>
 @endsection

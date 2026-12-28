@@ -33,9 +33,9 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                             <div class="alert alert-warning">Project accounting setup needs review: {{ implode(', ', $commissionMappingWarnings) }}. These mappings are needed for new dealer/booking operations. Existing commission agreements retain their exact valid account links; no accounts are remapped automatically. @can('read setting')<a href="{{ route('setting.index',['tab'=>'financial-account-mapping']) }}">Review Financial Account Mapping.</a>@elseContact Administration to configure these mappings.@endcan</div>
                         @endif
                         @if(empty($commissionExpenseAccount))
-                            <div class="alert alert-warning">Dealer commission expense account is not configured for this project. In Definitions &amp; Settings → Main / Party Accounts, check the active Direct Sales &amp; Dealer Commission head (Purchases &amp; Direct Project Costs) and its Dealers Commissions child. Ask an authorized administrator to review the mapping before recording dealer commission.</div>
+                            <div class="alert alert-warning">Dealer commission expense account is not configured for this project. In System Settings → Financial Account Mapping → Dealer Commission Expense Account, select the active expense account under Purchases &amp; Direct Project Costs. Ask an authorized administrator to review the mapping before recording dealer commission.</div>
                         @else
-                            <small class="d-block text-muted mb-2">For booking dealer commission, debit Direct Sales &amp; Dealer Commission / Dealers Commissions and credit the selected dealer’s payable account. Confirm the accounts before saving.</small>
+                            <small class="d-block text-muted mb-2">Booking commission automatically debits the configured expense account and credits the booked dealer’s payable account.</small>
                         @endif
                         @unless($commissionPilotCreateAllowed)
                         <div class="alert alert-warning" role="alert">
@@ -102,11 +102,11 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                                     @include('admin.reports.vouchers.partials.commission-supporting-documents')
                                 </div>
                                 <div class="col-12 col-md-8">
-                                    @include('admin.reports.vouchers.partials.commission-booking-selector')
+                                    @include('admin.reports.vouchers.partials.commission-booking-selector',['automaticBookingCommission'=>true])
                                 </div>
                             </div>
                             <!-- Dynamic Table for Journal Entries -->
-                            <div class="table-responsive mb-4">
+                            <div id="cvGeneralCommissionLines" class="table-responsive mb-4">
                                 <table class="table table-bordered fvc-entry-table" id="journalTable">
                                     <thead class="text-white">
                                         <tr>
@@ -185,7 +185,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
 
 @section('js')
 <script src="{{ asset('js/commission-action-feedback.js') }}?v=2"></script>
-<script src="{{ asset('js/commission-booking-selector.js') }}?v=5"></script>
+<script src="{{ asset('js/commission-booking-selector.js') }}?v=7"></script>
     <script>
         $(document).ready(function() {
             var feedback=$.financeVoucherFeedback;
@@ -278,7 +278,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
             }
             function entryError(message,$field){
                 var safe=String(message||'Please check the voucher fields.');
-                $('#cv-entry-feedback').text(safe).removeClass('d-none');
+                $('#cv-entry-feedback').empty().addClass('d-none');
                 $.cvActionFeedback.invalid(safe,$field);
                 if($field && $field.length){
                     var $focus=$field;
@@ -301,6 +301,15 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                     entryError('Select a valid voucher date.',$form.find('[name="date"]'));
                     return;
                 }
+                if($form.find('#bookingAgreement').val()){
+                    var $amount=$form.find('#cvBookingCommissionAmount');
+                    if(!$amount.val()||!(Number($amount.val())>0)){
+                        entryError('Enter a positive available commission voucher amount.',$amount);return;
+                    }
+                    if($amount.data('verifiedAvailable')===undefined||Number($amount.val())>Number($amount.data('verifiedAvailable'))){
+                        entryError('Amount exceeds verified recovery-based availability. Review agreement details.',$amount);return;
+                    }
+                }else{
                 var $rows=$form.find('#journalTable tbody tr');
                 if($rows.length<2){
                     entryError('Add at least two accounting lines.');return;
@@ -322,6 +331,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                 if(invalid){entryError('Select Account and Sub-Account for every line.',invalid);return;}
                 if(debit<=0||credit<=0||Math.abs(debit-credit)>0.005){
                     entryError('Debit and Credit must be greater than zero and equal.',$rows.find('input[name="'+(debit>credit?'credit':'debit')+'[]"]'));return;
+                }
                 }
                 $form.data('fvc-busy',true);
                 $button.prop('disabled',true);

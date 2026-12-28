@@ -9,10 +9,10 @@
 </div>
 <div class="small mb-2 text-muted">Current terms: {{ ucfirst($agreement->commission_type) }} · {{ str_replace('_',' ',$agreement->basis) }} @if($agreement->percentage!==null) · {{ $agreement->percentage }}% @endif</div>
 @if(!($evidence['authorization_ready'] ?? false))
-    <div class="alert alert-warning py-2">Eligibility requires reconciliation. {{ str_replace('_',' ',$evidence['blocker']??'Unavailable') }}. Unverified amounts are not treated as zero.</div>
+    <div class="alert alert-warning py-2">{{ \App\Services\Booking\DealerCommissionReservation::message($evidence['blocker']??'CV_RECONCILIATION_REQUIRED') }} Unverified amounts are not treated as zero.</div>
 @endif
 <div class="row">
-@foreach(['agreed'=>'Agreed commission','sale'=>'Net sale','paid'=>'Confirmed recovery','threshold'=>'Frozen threshold (%)','eligible'=>'Eligible commission','approved'=>'Approved CV','pending'=>'Reserved CV','available'=>'Available commission','excess'=>'Excess commitment'] as $key=>$label)
+@foreach(['agreed'=>'Agreed commission','recorded_sale'=>'Recorded net sale','sale'=>'Verified net sale','paid'=>'Confirmed recovery','threshold'=>'Frozen threshold (%)','eligible'=>'Eligible commission','created'=>'Commission vouchers created','remaining'=>'Remaining agreed commission','available'=>'Available to create'] as $key=>$label)
     @php
         $value=$evidence[$key]??($key==='agreed'?$agreement->agreed_amount:null);
     @endphp
@@ -21,7 +21,7 @@
     </div></div>
 @endforeach
 </div>
-<small class="text-muted">Available excludes all current reservations, including this voucher if already saved. Final capacity is rechecked on save/approval.</small>
+<small class="text-muted">Created includes active verified drafts and posted commission. Remaining is agreed less created. Available additionally applies the frozen recovery threshold. Final capacity is rechecked on save/approval.</small>
 <details class="mt-2" open>
     <summary class="font-weight-bold">Commission voucher history ({{ $total }} linked credit rows)</summary>
     <div class="table-responsive mt-2">

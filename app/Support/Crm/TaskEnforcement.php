@@ -2,6 +2,7 @@
 namespace App\Support\Crm;
 
 use App\Models\EmployeeTask;
+use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 
 final class TaskEnforcement
@@ -11,11 +12,11 @@ final class TaskEnforcement
         return in_array($task->status,['completed','cancelled'],true);
     }
 
-    public static function append(EmployeeTask $task,int $actor,string $event,array $details=[]): void
+    public static function append(EmployeeTask $task,int $actor,string $event,array $details=[],?CarbonImmutable $at=null): void
     {
         $history=$task->execution_history??[];
         if(count($history)>=2000)throw ValidationException::withMessages(['status'=>'Task history capacity reached. Contact an administrator.']);
-        $history[]=['event'=>$event,'actor_id'=>$actor,'at'=>now()->utc()->toIso8601String(),'details'=>$details];
+        $history[]=['event'=>$event,'actor_id'=>$actor,'at'=>($at??TaskClock::now())->utc()->toIso8601String(),'details'=>$details];
         $task->execution_history=$history;
     }
 
@@ -33,15 +34,16 @@ final class TaskEnforcement
             throw ValidationException::withMessages(['status'=>'Stop or pause the running timer first.']);
         if(in_array($next,['completed','rework'],true)&&trim((string)($data['completion_note']??''))==='')
             throw ValidationException::withMessages(['completion_note'=>'Enter a completion or rework note.']);
+        $transitionAt=TaskClock::now();
         if($next==='completed'){
             if(trim((string)($data['proof']??''))===''&&empty($data['evidence_file']))
                 throw ValidationException::withMessages(['proof'=>'Enter a work evidence reference or attach a photo/PDF.']);
-            if($task->due_date && $task->due_date->toDateString()<now()->toDateString()&&trim((string)($data['delay_reason']??''))==='')
+            if(($deadline=TaskClock::deadline($task)) && $transitionAt->timestamp>=$deadline->timestamp&&trim((string)($data['delay_reason']??''))==='')
                 throw ValidationException::withMessages(['delay_reason'=>'Explain the delay.']);
         }
-        self::append($task,$actor,'status',['from'=>$previous,'to'=>$next,'note'=>$data['completion_note']??null,'proof'=>$next==='completed'?($data['proof']??null):null,'delay_reason'=>$next==='completed'?($data['delay_reason']??null):null,'evidence_file'=>$next==='completed'?($data['evidence_file']??null):null]);
+        self::append($task,$actor,'status',['from'=>$previous,'to'=>$next,'note'=>$data['completion_note']??null,'proof'=>$next==='completed'?($data['proof']??null):null,'delay_reason'=>$next==='completed'?($data['delay_reason']??null):null,'evidence_file'=>$next==='completed'?($data['evidence_file']??null):null],$transitionAt);
         $task->status=$next;$task->completion_note=$data['completion_note']??null;
-        $task->completed_at=$next==='completed'?now():null;
+        $task->completed_at=$next==='completed'?$transitionAt:null;
         $task->save();
         return true;
     }

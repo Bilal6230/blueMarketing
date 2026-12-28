@@ -16,6 +16,7 @@ final class DuplicateEmployeeDefinitionTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Schema::create('users', function (Blueprint $t) { $t->id(); $t->string('name'); });
         Schema::create('projects', fn (Blueprint $t) => $t->id());
         DB::table('projects')->insert([['id'=>8], ['id'=>9]]);
         Schema::create('employee_definitions', function (Blueprint $t) {
@@ -72,5 +73,27 @@ final class DuplicateEmployeeDefinitionTest extends TestCase
         self::assertDatabaseHas('employee_definitions',['id'=>4,'name'=>'Finance']);
         self::assertDatabaseCount('employee_definitions',4);
         self::assertDatabaseCount('employee_definition_audits',4);
+    }
+
+    public function test_legacy_duplicate_department_codes_are_flagged_without_rewriting_history(): void
+    {
+        DB::table('employee_definitions')->insert([
+            ['id'=>1,'project_id'=>9,'kind'=>'department','code'=>'DEP-0001','name'=>'Sales','is_active'=>1,'created_by'=>7],
+            ['id'=>4,'project_id'=>9,'kind'=>'department','code'=>'DEP-0004','name'=>'sales','is_active'=>1,'created_by'=>7],
+            ['id'=>8,'project_id'=>8,'kind'=>'department','code'=>'DEP-0008','name'=>'SALES','is_active'=>1,'created_by'=>7],
+            ['id'=>9,'project_id'=>9,'kind'=>'designation','code'=>'DES-0001','name'=>'Sales','is_active'=>1,'created_by'=>7],
+        ]);
+        $this->request(9, []);
+        $view=app(EmployeeDefinitionController::class)->index();
+        $this->assertSame([1=>['DEP-0004'],4=>['DEP-0001']],$view->getData()['duplicateDefinitions']);
+        $this->assertDatabaseCount('employee_definitions',4);
+        $this->assertDatabaseCount('employee_definition_audits',0);
+        app(EmployeeDefinitionController::class)->updateDefinition($this->request(9,[
+            'name'=>'Sales (Archived Team)','is_active'=>0,'reason'=>'Reviewed distinct historical team',
+        ]),4);
+        $this->assertDatabaseHas('employee_definitions',['id'=>4,'code'=>'DEP-0004','name'=>'Sales (Archived Team)','is_active'=>0]);
+        $this->assertDatabaseCount('employee_definition_audits',1);
+        $this->assertEmpty(app(EmployeeDefinitionController::class)->index()->getData()['duplicateDefinitions']);
+        $this->assertDatabaseCount('employee_definitions',4);
     }
 }

@@ -56,7 +56,7 @@ final class ErpApprovalNotifications
                 $owner=(int)$request->user_id;
             }
             return ['label'=>'Dealer agreement revision','status'=>$status,'owner'=>$owner,'read'=>'read dealer agreement revision',
-                'review'=>'approve dealer agreement revision','request'=>$status==='submitted','route'=>'booking.dealer-revisions.index','module'=>'booking'];
+                'review'=>'approve dealer agreement revision','independent'=>true,'request'=>$status==='submitted','route'=>'booking.dealer-revisions.index','module'=>'booking'];
         }
         if ($kind==='proposal') {
             $event=DB::table('booking_proposal_events')->where('project_id',$project)->where('id',$id)->first();
@@ -89,7 +89,7 @@ final class ErpApprovalNotifications
             ? LegacyFinanceApprovalAccess::reviewer($user,$project,$source['legacy_module'])
             : LegacyFinanceApprovalAccess::resultReader($user,$project,$source['legacy_module'],$source['owner']);
         return self::canRead($user,$project,$source) && ($source['request']
-            ? $user->can($source['review']) : (int)$user->id===$source['owner']);
+            ? ($user->can($source['review']) && (empty($source['independent']) || (int)$user->id!==$source['owner'])) : (int)$user->id===$source['owner']);
     }
 
     public function recorded(string $kind,int $project,int $id,?string $event=null): void

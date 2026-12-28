@@ -29,9 +29,9 @@ final class BookingAgreementFields
             'buyer.buyer_name'=>'nullable|string|max:255','buyer.father_name'=>'nullable|string|max:255',
             'buyer.cnic'=>'nullable|string|max:25','buyer.mobile'=>'nullable|string|max:40','buyer.phone'=>'nullable|string|max:40',
             'buyer.address'=>'nullable|string|max:5000','buyer.email'=>'nullable|email|max:255','buyer.whatsapp'=>'nullable|string|max:40',
-            'agreement'=>'nullable|array:reference,token_date,received_by,remarks,declaration,representative_name,representative_father,representative_cnic,representative_mobile,representative_address,witness1_name,witness1_cnic,witness2_name,witness2_cnic',
+            'agreement'=>'nullable|array:sales_employee_id,reference,token_date,received_by,remarks,declaration,representative_name,representative_father,representative_cnic,representative_mobile,representative_address,witness1_name,witness1_cnic,witness2_name,witness2_cnic',
             'agreement.reference'=>'nullable|string|max:100','agreement.token_date'=>'nullable|date',
-            'agreement.received_by'=>'nullable|integer','agreement.remarks'=>'nullable|string|max:5000',
+            'agreement.received_by'=>'nullable|integer','agreement.sales_employee_id'=>'nullable|integer|min:1','agreement.remarks'=>'nullable|string|max:5000',
             'agreement.declaration'=>'nullable|boolean',
             'agreement.representative_name'=>'nullable|string|max:255','agreement.representative_father'=>'nullable|string|max:255',
             'agreement.representative_cnic'=>'nullable|string|max:25','agreement.representative_mobile'=>'nullable|string|max:40',
@@ -84,7 +84,12 @@ final class BookingAgreementFields
         $details=$oldDetails;
         if(array_key_exists('agreement',$data)&&$data['agreement']!==null){
             abort_unless($actor->can('update booking agreement'),403);
-            $details=array_replace($oldDetails??[],$data['agreement']);
+            $agreement=$data['agreement'];
+            if(array_key_exists('sales_employee_id',$agreement)){
+                $agreement['sales_employee']=SalesAttribution::resolve($actor,(int)$booking->project_id,$agreement['sales_employee_id'],$oldDetails['sales_employee']??null);
+                unset($agreement['sales_employee_id']);
+            }
+            $details=array_replace($oldDetails??[],$agreement);
             if(!empty($details['received_by']))$this->employee((int)$details['received_by'],(int)$booking->project_id);
             $rep=array_filter(array_intersect_key($details,array_flip(['representative_name','representative_father','representative_cnic','representative_mobile','representative_address'])));
             if($rep&&empty($details['representative_name']))throw ValidationException::withMessages(['agreement.representative_name'=>'Enter the representative name.']);

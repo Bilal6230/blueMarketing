@@ -1203,7 +1203,7 @@ $(function(){
         if(!$.blueUiFeedback.validate($mapForm))return;
         function send(){
             setBusy(true);$mapForm.find('.as-input-error').text('');
-            $.ajax({url:$mapForm.attr('action'),method:'POST',data:$mapForm.serialize()+'&replace_existing=1',
+            $.ajax({url:$mapForm.attr('action'),method:'POST',data:$mapForm.serialize(),
                 headers:{Accept:'application/json'},dataType:'json'})
               .done(function(data){
                   if(selectedId===String(data.device.id))populateMappings(data.device.mappings||[],selectedId);
@@ -1213,7 +1213,7 @@ $(function(){
               .always(function(){setBusy(false);});
         }
         setBusy(true);
-        $.blueUiFeedback.confirm({title:'Confirm Machine ID Mapping',text:'Link this machine ID to the selected Staff Employee? Any previous link will be replaced; historical attendance remains unchanged.',confirmText:'Link Employee'}).then(function(ok){if(ok)send();else setBusy(false);},function(){setBusy(false);});
+        $.blueUiFeedback.confirm({title:'Confirm Machine ID Mapping',text:'Link this machine ID to the selected Staff Employee? IDs already linked to another employee cannot be reassigned. Historical attendance remains unchanged.',confirmText:'Link Employee'}).then(function(ok){if(ok)send();else setBusy(false);},function(){setBusy(false);});
     });
     $workspace.on('click','.as-delete-mapping',function(){
         var mappingId=$(this).attr('data-id'),deviceId=selectedId;

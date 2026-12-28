@@ -43,7 +43,9 @@ final class SystemSettingS2ContractTest extends TestCase
         $save = substr($controller, strpos($controller, 'public function saveMapping('));
         $this->assertStringContainsString('DB::transaction(', $save);
         $this->assertStringContainsString('lockForUpdate()', $save);
-        $this->assertStringContainsString("empty(\$data['replace_existing'])", $save);
+        $this->assertStringContainsString('if ($mapping && !$sameIdentity)', $save);
+        $this->assertStringNotContainsString('replace_existing', $save);
+        $this->assertStringNotContainsString('replace_existing=1', $view);
         $this->assertStringContainsString('AttendanceDeviceUserMapping::query()', $save);
         $this->assertStringContainsString('$mapping->save()', $save);
         $this->assertStringContainsString('$mapping->user_id = null', $save);

@@ -120,12 +120,30 @@ final class CorrespondenceEnhancementsTest extends TestCase
   $this->assertSame('Possession Notice',NoticeRequest::category('general','Possession Notice'));
   $this->assertSame('Second Reminder',NoticeRequest::category('all','Second Reminder'));
   $this->assertGreaterThan(10,count(TemplateContent::defaults()));
-  $this->postJson(self::ROOT.'templates/defaults')->assertOk();
-  $count=DB::table('correspondence_templates')->count();
-  $this->assertSame(count(TemplateContent::defaults()),$count);
-  $this->assertTrue(DB::table('correspondence_templates')->where('language','en')->exists());
-  $this->postJson(self::ROOT.'templates/defaults')->assertOk();
-  $this->assertSame($count,DB::table('correspondence_templates')->count());
+  $catalog=TemplateContent::defaults();
+  // Emulate the old two-starter project, including an edited and archived starter.
+  foreach(['overdue','final'] as $key) {
+   DB::table('correspondence_templates')->insert($catalog[$key]+[
+    'project_id'=>1,'default_key'=>$key,'language'=>'ur','deleted_at'=>$key==='final'?now():null,
+   ]);
+  }
+  DB::table('correspondence_templates')->where('project_id',1)->where('default_key','overdue')->update(['name'=>'Customized overdue notice']);
+  DB::table('correspondence_templates')->insert($catalog['overdue']+['project_id'=>2,'default_key'=>'overdue','language'=>'ur']);
+  $count=count($catalog);
+  $this->getJson(self::ROOT.'templates')->assertOk()->assertJsonPath('total',1)
+   ->assertJsonPath('default_templates.available',$count)->assertJsonPath('default_templates.installed',1)
+   ->assertJsonPath('default_templates.archived',1)->assertJsonPath('default_templates.missing',$count-2);
+  // A directory GET must not install anything.
+  $this->assertSame(2,DB::table('correspondence_templates')->where('project_id',1)->count());
+  $this->postJson(self::ROOT.'templates/defaults')->assertOk()->assertJsonPath('added',$count-2)
+   ->assertJsonPath('default_templates.installed',$count-1)->assertJsonPath('default_templates.missing',0);
+  $this->assertSame($count,DB::table('correspondence_templates')->where('project_id',1)->count());
+  $this->assertSame(1,DB::table('correspondence_templates')->where('project_id',2)->count());
+  $this->assertTrue(DB::table('correspondence_templates')->where('project_id',1)->where('language','en')->exists());
+  $this->postJson(self::ROOT.'templates/defaults')->assertOk()->assertJsonPath('added',0);
+  $this->assertDatabaseHas('correspondence_templates',['project_id'=>1,'default_key'=>'overdue','name'=>'Customized overdue notice']);
+  $this->assertNotNull(DB::table('correspondence_templates')->where('project_id',1)->where('default_key','final')->value('deleted_at'));
+  $this->assertSame(0,DB::table('correspondence_letters')->count());
  }
  public function test_changed_contacts_and_uncertain_provider_outcome_never_resend():void
  {

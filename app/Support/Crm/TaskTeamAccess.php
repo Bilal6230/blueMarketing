@@ -42,7 +42,10 @@ final class TaskTeamAccess
                 $ids=array_merge($ids,array_filter($values['employee_profile_ids']??[],fn($n)=>is_int($n)&&$n>0));
         }
         $ids=$ids?EmployeeProfile::where('project_id',$project)->where('is_active',true)
-            ->whereIn('id',array_unique($ids))->pluck('id')->map(fn($id)=>(int)$id)->all():[];
+            ->whereIn('id',array_unique($ids))
+            // A stale self-grant is not an independent authority grant. Own task
+            // visibility continues through assignedToUser, not team management.
+            ->where(fn($q)=>$q->whereNull('user_id')->orWhere('user_id','!=',(int)$actor->id))->pluck('id')->map(fn($id)=>(int)$id)->all():[];
         if ($cacheable) $request->attributes->set($key,$ids);
         return $ids;
     }

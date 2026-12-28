@@ -288,12 +288,42 @@ final class MobileEmployeeWorkflowTest extends TestCase
         $this->travelBack();
     }
 
+    public function test_completion_timestamp_delay_reason_history_and_frozen_clock_agree_in_pakistan_time(): void
+    {
+        $this->authenticate();
+        $detail=self::BASE.'tasks/1?project_id=1';
+        $status=self::BASE.'tasks/1/status';
+        DB::table('employee_tasks')->where('id',1)->update(['due_date'=>'2026-12-24','status'=>'new']);
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-25 16:33:24','Asia/Karachi'));
+        $payload=['project_id'=>1,'status'=>'completed','completion_note'=>'Completed work','proof'=>'Evidence reference'];
+        $this->patchJson($status,$payload)->assertUnprocessable()->assertJsonValidationErrors('delay_reason');
+        $this->patchJson($status,$payload+['delay_reason'=>'Reason recorded'])->assertOk();
+        $task=\App\Models\EmployeeTask::findOrFail(1);
+        $history=collect($task->execution_history)->last();
+        $this->assertSame('2026-12-25 16:33:24',$task->completed_at->format('Y-m-d H:i:s'));
+        $this->assertSame($task->completed_at->timestamp,\Carbon\CarbonImmutable::parse($history['at'])->timestamp);
+        $this->getJson($detail)->assertOk()->assertJsonPath('data.late_completed',true)
+            ->assertJsonPath('data.late_seconds',59604)
+            ->assertJsonPath('data.deadline_local','25 Dec 2026 00:00:00 PKT')
+            ->assertJsonPath('data.completion_local','25 Dec 2026 16:33:24 PKT')
+            ->assertJsonPath('data.completion_at','2026-12-25T11:33:24.000000Z');
+        $this->travel(2)->days();
+        $this->getJson($detail)->assertOk()->assertJsonPath('data.late_seconds',59604);
+        // The shorter delay correctly represents the shorter persisted interval.
+        DB::table('employee_tasks')->where('id',4)->update(['due_date'=>'2026-12-24','status'=>'completed','completed_at'=>'2026-12-25 02:33:24']);
+        $this->getJson(self::BASE.'tasks/4?project_id=1')->assertOk()->assertJsonPath('data.late_seconds',9204);
+        $this->travelBack();
+    }
+
     public function test_web_task_list_renders_separate_running_and_deadline_clocks(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-12-24 01:34:30', 'Asia/Karachi'));
         DB::table('employee_tasks')->where('id',1)->update([
             'due_date'=>'2026-12-24','status'=>'in_progress','tracked_seconds'=>30,
             'timer_started_at'=>'2026-12-24 01:34:05','timer_actor_id'=>7,
+        ]);
+        DB::table('employee_tasks')->where('id',4)->update([
+            'due_date'=>'2026-12-22','status'=>'completed','completed_at'=>'2026-12-23 16:33:24',
         ]);
         // Render the real authorized route and Blade body without the unrelated
         // dashboard/navigation settings tables in this disposable fixture.
@@ -310,6 +340,9 @@ final class MobileEmployeeWorkflowTest extends TestCase
                 ->assertSee('data-task-clock-deadline="2026-12-24T19:00:00.000000Z"',false)
                 ->assertSee('data-task-clock-elapsed-value>00:00:55</span>',false)
                 ->assertSee('data-task-clock-deadline-value>22:25:30</span>',false)
+                ->assertSee('data-task-clock-late="59604"',false)
+                ->assertSee('data-task-clock-completion-local="23 Dec 2026 16:33:24 PKT"',false)
+                ->assertSee('data-task-clock-deadline-value>16:33:24</span>',false)
                 ->assertDontSee('data-task-clock-id="2"',false)
                 ->assertDontSee('data-task-clock-id="3"',false)
                 ->assertDontSee('data-task-clock-id="5"',false);
@@ -515,6 +548,33 @@ final class MobileEmployeeWorkflowTest extends TestCase
         $this->getJson($url)->assertOk()->assertJsonCount(1,'employees')
             ->assertJsonPath('employees.0.id',20)->assertJsonPath('employees.0.employee_code','STF-1');
         $this->assertDatabaseCount('pending_updates',1);
+    }
+
+    public function test_task_team_excludes_manager_own_profile_and_preserves_own_task_access(): void
+    {
+        $this->teamAdminGrant=true;
+        DB::table('roles')->insert(['id'=>1,'name'=>'superadmin','guard_name'=>'web']);
+        DB::table('model_has_roles')->insert(['role_id'=>1,'model_type'=>User::class,'model_id'=>7]);
+        DB::table('employee_profiles')->insert([
+            ['id'=>22,'project_id'=>1,'user_id'=>8,'name'=>'Manager profile','employee_code'=>'STF-3','is_active'=>true],
+            ['id'=>23,'project_id'=>1,'user_id'=>null,'name'=>'Standalone profile','employee_code'=>'STF-4','is_active'=>true],
+        ]);
+        $admin=User::findOrFail(7);
+        $this->actingAs($admin,'web')->withCredentials()->withCookie('selected_action','1');
+        $url='/admin/employee-tasks/teams';
+        $this->getJson($url)->assertOk()->assertJsonPath('managers.0.id',8)->assertJsonPath('managers.0.own_profile_ids',[22]);
+        $this->postJson($url,['manager_id'=>8,'employee_profile_ids'=>[20,22]])->assertUnprocessable()->assertJsonValidationErrors('employee_profile_ids');
+        $this->assertDatabaseCount('pending_updates',1);
+        // A pre-existing self-only grant remains visible for the administrator
+        // to revoke, but grants no authority beyond ordinary own-task rights.
+        DB::table('pending_updates')->update(['new_values'=>json_encode(['project_id'=>1,'manager_id'=>8,'employee_profile_ids'=>[22]])]);
+        $this->assertSame([],\App\Support\Crm\TaskTeamAccess::profileIds($this->manager,1));
+        $this->authenticate($this->manager);
+        $this->getJson(self::BASE.'tasks/2?project_id=1')->assertOk();
+        $this->getJson(self::BASE.'tasks/1?project_id=1')->assertNotFound();
+        $this->actingAs($admin,'web');
+        $this->postJson($url,['manager_id'=>8,'employee_profile_ids'=>[20,23]])->assertOk();
+        $this->assertEqualsCanonicalizing([20,23],\App\Support\Crm\TaskTeamAccess::profileIds($this->manager,1));
     }
 
     public function test_scheduled_team_tasks_stop_generating_after_team_revoke(): void

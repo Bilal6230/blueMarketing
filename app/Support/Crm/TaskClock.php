@@ -13,12 +13,20 @@ final class TaskClock
         return CarbonImmutable::now(config('app.timezone'));
     }
 
-    public static function snapshot(EmployeeTask $task, CarbonImmutable $now): array
+    public static function deadline(EmployeeTask $task): ?CarbonImmutable
     {
         // A scheduled due date is inclusive. Its deadline is the following
         // local midnight, exactly when existing overdue logic changes status.
-        $deadline = $task->due_date
+        return $task->due_date
             ? CarbonImmutable::parse($task->due_date->toDateString(), config('app.timezone'))->startOfDay()->addDay()
+            : null;
+    }
+
+    public static function snapshot(EmployeeTask $task, CarbonImmutable $now): array
+    {
+        $deadline = self::deadline($task);
+        $completed = $task->status === 'completed' && $task->completed_at
+            ? CarbonImmutable::instance($task->completed_at)->setTimezone(config('app.timezone'))
             : null;
         $final = TaskEnforcement::finalized($task);
         $started = $task->timer_started_at;
@@ -26,13 +34,15 @@ final class TaskClock
         $elapsed = $tracked + (!$final && $started ? max(0, $now->timestamp - $started->timestamp) : 0);
         $remaining = !$final && $deadline ? $deadline->timestamp - $now->timestamp : null;
 
-        $completedLate = $task->status === 'completed' && $deadline && $task->completed_at
-            && $task->completed_at->timestamp >= $deadline->timestamp;
-        $late = $completedLate ? $task->completed_at->timestamp - $deadline->timestamp : 0;
+        $completedLate = $completed && $deadline && $completed->timestamp >= $deadline->timestamp;
+        $late = $completedLate ? $completed->timestamp - $deadline->timestamp : 0;
 
         return [
             'server_now' => $now->toISOString(),
             'deadline_at' => $deadline?->toISOString(),
+            'completion_at' => $completed?->toISOString(),
+            'deadline_local' => $deadline?->format('d M Y H:i:s T'),
+            'completion_local' => $completed?->format('d M Y H:i:s T'),
             'timer_started_at' => $started?->toISOString(),
             'tracked_seconds' => $tracked,
             'elapsed_seconds' => $elapsed,

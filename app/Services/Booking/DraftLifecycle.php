@@ -54,6 +54,7 @@ final class DraftLifecycle
             app(DealerCommissionPolicy::class)->freezeAtApproval($booking);
             $booking->save();
             $post();
+            app(DealerAgreementRevision::class)->recordApprovedInitial($booking,$actor);
         }
         if (in_array($action, ['approve', 'cancel'], true)) {
             $holds->first()->delete();

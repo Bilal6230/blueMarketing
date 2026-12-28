@@ -61,7 +61,8 @@
     </div>
     <dialog id="corTemplateDialog" class="cor-template-dialog">
         <div class="bm-correspondence-dialog-header"><strong>Template Manager</strong><button type="button" class="btn btn-sm btn-outline-secondary" data-cor-close="corTemplateDialog">Close</button></div>
-        <div class="cor-template-tools"><input id="corSearch" class="form-control" placeholder="Search name or category"><button @cannot('correspondence template create') style="display:none!important" @endcannot id="corNew" class="btn btn-primary" type="button">Add template</button><button @cannot('correspondence template create') style="display:none!important" @endcannot id="corDefaults" class="btn btn-outline-primary" type="button">Install default notices</button></div>
+        <div class="cor-template-tools"><input id="corSearch" class="form-control" placeholder="Search name or category"><button @cannot('correspondence template create') style="display:none!important" @endcannot id="corNew" class="btn btn-primary" type="button">Add template</button><button @cannot('correspondence template create') style="display:none!important" @endcannot id="corDefaults" class="btn btn-outline-primary" type="button">Install missing default notices</button></div>
+        <div class="small text-muted px-3 py-2" id="corDefaultsStatus" role="status" aria-live="polite">Loading default notice availability…</div>
         <div class="cor-template-scroll"><table class="table table-striped table-bordered"><thead><tr><th>Name</th><th>Category</th><th>Language</th><th>Actions</th></tr></thead><tbody id="corTemplateRows"></tbody></table></div>
         <div class="cor-template-tools"><span id="corPageInfo"></span><button id="corPrev" type="button" class="btn btn-sm btn-outline-primary">Previous</button><button id="corNext" type="button" class="btn btn-sm btn-outline-primary">Next</button></div>
     </dialog>
@@ -87,6 +88,6 @@
 @push('script')
 <script src="{{ asset('template/admin/plugins/summernote/summernote-lite.min.js') }}"></script>
 <script src="{{ asset('js/correspondence-editor.js') }}?v=99"></script>
-<script src="{{ asset('js/correspondence-templates.js') }}?v=99"></script>
+<script src="{{ asset('js/correspondence-templates.js') }}?v=100"></script>
 <script src="{{ asset('js/correspondence-print.js') }}?v=100"></script>
 @endpush

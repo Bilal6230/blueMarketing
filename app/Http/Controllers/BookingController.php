@@ -4662,6 +4662,7 @@ class BookingController extends Controller
                 ]);
                 $booking->refresh();
                 abort_unless((string)$booking->cancel_status==='1',409,'Cancellation status could not be persisted.');
+                app(\App\Services\Booking\CancelledBookingCommission::class)->releaseAll($projectId,(int)$booking->id,(int)$userId);
                 /**
                  * If payment was not received, we only cancel plot/booking and stop here.
                  * (No financial reversals)
@@ -4846,6 +4847,7 @@ class BookingController extends Controller
             return response()->json(['message' => 'Booking canceled successfully.']);
         } catch (\Throwable $e) {
             if ($e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface || $e instanceof \Illuminate\Validation\ValidationException) throw $e;
+            if ($e instanceof \DomainException && $e->getMessage()==='CV_CANCELLED_DRAFT_RECONCILIATION_REQUIRED') return response()->json(['message'=>\App\Services\Booking\DealerCommissionReservation::message($e->getMessage())],409);
             if ($e instanceof \DomainException && in_array($e->getMessage(), [
                 'CANCEL_NO_PAYMENT_HAS_FINANCIAL_HISTORY',
                 'CANCEL_PRIOR_POSTING_CONFLICT',

@@ -85,6 +85,7 @@
 <div class="form-group"><label>{{ $label }}</label><input name="agreement[{{ $field }}]" type="{{ $field==='token_date'?'date':'text' }}" value="{{ $draft->agreement_details[$field] ?? '' }}" class="form-control"></div>
 @endforeach
 <div class="form-group"><label>Received by</label><select name="agreement[received_by]" class="form-control"><option value="">None</option>@foreach($employeeOptions as $employee)<option value="{{ $employee->id }}" @selected((int)($draft->agreement_details['received_by']??0)===$employee->id)>{{ $employee->name }}</option>@endforeach</select></div>
+@include('admin.booking.partials.sales-employee-field',['salesDetails'=>$draft->agreement_details??[],'salesAllowed'=>true])
 </div>
 @else
 <p class="text-muted">Office details are read-only for your role.</p>

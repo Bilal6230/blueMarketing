@@ -19,7 +19,13 @@ final class DealerAgreementRevisionTest extends TestCase
  }
  private function input(Revision $s):array{[$a,$b]=$s->context(10,1);return ['commission_type'=>'percentage','basis'=>'before_discount','percentage'=>'2','reason'=>'Revised agreement','expected_version'=>$s->version($a,$b)];}
  public function test_request_approval_and_history_preserve_original():void{ $this->assertApprovalHistory(12); }
- public function test_authorized_requester_can_approve_own_request():void{ $this->assertApprovalHistory(11); }
+ public function test_requester_cannot_approve_own_revision():void{
+  $s=app(Revision::class);$event=$s->request(10,1,$this->input($s),11);
+  try{$s->decide(10,1,$event->id,'approve','Approved',11);self::fail('Maker approved own revision');}
+  catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){self::assertSame(403,$e->getStatusCode());}
+  self::assertEquals(10000,DB::table('booking_dealer_agreements')->value('agreed_amount'));
+  self::assertNull($s->history(10,1,1)[0]['decision']);
+ }
  private function assertApprovalHistory(int $actor):void{
   Schema::create('dealers',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('project_head_subhead_id');});
   Schema::create('project_head_subheads',function(Blueprint $t){$t->id();$t->integer('project_id');});

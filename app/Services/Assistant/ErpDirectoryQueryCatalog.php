@@ -32,7 +32,7 @@ final class ErpDirectoryQueryCatalog
             'query-stock-report'=>['module'=>'stocks.index.stock','label'=>'Filter inventory stock report by item and date range','fields'=>['item'=>'text','from'=>'date','to'=>'date']],
             'query-staff'=>['module'=>'staff.index','label'=>'Filter staff directory by exact employee, department, designation or status','fields'=>[
                 'employee'=>'text','department'=>'text','designation'=>'text','status'=>'enum:Active,Inactive']],
-            'query-crm-insights'=>['module'=>'report.crm-insights.index.staff','label'=>'Show a new CRM operational report with native project and date/employee/monitor/source/priority filters','fields'=>[
+            'query-crm-insights'=>['module'=>'report.crm-insights.index.staff','label'=>'Show a new CRM operational report with native project and date/employee/monitor/source/priority filters (Employee Overall Summary uses date/employee/monitor as team only)','fields'=>[
                 'report'=>'enum:'.implode(',',array_keys(\App\Support\Crm\OperationalReports::REPORTS)),
                 'from'=>'date','to'=>'date','employee'=>'text','monitor'=>'text','source'=>'text','priority'=>'text','days'=>'text']],
             'query-task-reports'=>['module'=>'report.employee-tasks.index.performance','label'=>'Show a new employee task report with native project/team, dates, staff, monitor, priority or status','fields'=>[
@@ -230,7 +230,7 @@ final class ErpDirectoryQueryCatalog
                 // dropdown values, including historical/monitor visibility.
                 $day=\Carbon\CarbonImmutable::today('Asia/Karachi')->toDateString();
                 $scope=app(\App\Support\Crm\OperationalReports::class)->data($actor,$project,
-                    ['report'=>'status','from'=>$day,'to'=>$day]);
+                    ['report'=>($fields['report']??null)==='overall'?'overall':'status','from'=>$day,'to'=>$day]);
                 foreach ($names as $field=>$value) {
                     $options=match($field){
                         'employee'=>$scope['employeeOptions'],'monitor'=>$scope['monitorOptions'],

@@ -29,7 +29,7 @@ final class DealerCommissionEligibilityController extends Controller
             $data['state']=!$data['authorization_ready']?'Reconciliation required':(bccomp($data['excess'],'0',2)>0?'Excess':(bccomp($data['available'],'0',2)>0?'Available':'No capacity'));
             return $data;
         }catch(DomainException $e){
-            return ['state'=>'Reconciliation required','blocker'=>$e->getMessage(),'authorization_ready'=>false];
+            return ['state'=>'Reconciliation required','blocker'=>\App\Services\Booking\DealerCommissionReservation::message($e->getMessage()),'authorization_ready'=>false];
         }catch(\Illuminate\Database\Eloquent\ModelNotFoundException $e){
             return ['state'=>'Reconciliation required','blocker'=>'BOOKING_UNAVAILABLE','authorization_ready'=>false];
         }

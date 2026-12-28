@@ -124,6 +124,9 @@ final class BookingProposalConversionTest extends TestCase
     {
         $this->authorizeConversion();
         $snapshot=\App\Models\BookingProposal::findOrFail(10)->snapshot;
+        $salesId=DB::table('users')->insertGetId(['name'=>'Sales Agent','email'=>'sale@example.test','password'=>'unused','status_id'=>1,'project_id'=>10]);
+        $snapshot['sales_employee']=['user_id'=>$salesId,'name'=>'Sales Agent','recorded_by'=>auth()->id()];
+        DB::table('booking_proposals')->where('id',10)->update(['snapshot'=>json_encode($snapshot)]);
         $this->convert()->assertCreated();
         $proposal=\App\Models\BookingProposal::findOrFail(10);
         $booking=\App\Models\Booking::lifecycleQuery()->findOrFail($proposal->converted_booking_id);
@@ -131,6 +134,9 @@ final class BookingProposalConversionTest extends TestCase
         self::assertSame($snapshot,$proposal->snapshot);
         self::assertSame('draft',$booking->lifecycle_status);
         self::assertSame('Accepted Buyer',$booking->buyer_snapshot['buyer_name']);
+        self::assertSame($snapshot['sales_employee'],$booking->agreement_details['sales_employee']);
+        self::assertSame((int)auth()->id(),(int)$booking->user_id);
+        self::assertNotSame($salesId,(int)$booking->user_id);
         self::assertSame(10,$booking->agreement_details['source_proposal']['id']);
         $this->assertDatabaseHas('hold_plots',['booking_id'=>$booking->id,'plot_id'=>1]);
         $this->assertDatabaseHas('plots',['id'=>1,'sold'=>0]);
@@ -168,7 +174,7 @@ final class BookingProposalConversionTest extends TestCase
     }
     public function test_actual_create_edit_issue_accept_convert_preserves_charges_and_buyer():void
     {
-        $this->actor(true,['create booking proposal','update booking proposal','accept booking proposal','convert booking proposal','read booking','create booking']);
+        $this->actor(true,['create booking proposal','update booking proposal','accept booking proposal','convert booking proposal','read booking','create booking','assign lead']);
         $this->withCookie('selected_action','10')->withCredentials();
         Schema::create('project_charge_revisions',function(Blueprint $t){
             $t->id();$t->integer('project_id');$t->date('effective_from');
@@ -180,10 +186,16 @@ final class BookingProposalConversionTest extends TestCase
             'is_park'=>0,'is_corner'=>0,'park_facing'=>'10.00','carner_price'=>'20.00',
             'payment_schedule'=>['advance'=>'30.00','start_date'=>now()->toDateString(),'frequency'=>1,
                 'regular'=>[['date'=>now()->addMonth()->toDateString(),'amount'=>'200.00']]]];
+        $salesId=DB::table('users')->insertGetId(['name'=>'Agent A','email'=>'agent-a@example.test','password'=>'unused','status_id'=>1,'project_id'=>10]);
+        $foreignId=DB::table('users')->insertGetId(['name'=>'Agent B','email'=>'agent-b@example.test','password'=>'unused','status_id'=>1,'project_id'=>20]);
+        $this->postJson(route('booking.proposals.store'),$data+['sales_employee_id'=>$foreignId])->assertUnprocessable();
+        $data['sales_employee_id']=$salesId;
         $this->postJson(route('booking.proposals.store'),$data)->assertCreated();
         $proposal=\App\Models\BookingProposal::where('project_id',10)->latest('id')->firstOrFail();
         $id=$proposal->id;
         self::assertSame('230.00',$proposal->total_price);
+        self::assertSame($salesId,$proposal->snapshot['sales_employee']['user_id']);
+        self::assertNotSame($salesId,(int)$proposal->created_by);
         self::assertSame('10.00',$proposal->snapshot['pricing']['park_charge']);
         self::assertSame('20.00',$proposal->snapshot['pricing']['corner_charge']);
         self::assertSame('Test Father',$proposal->snapshot['buyer']['father_name']);
@@ -211,6 +223,7 @@ final class BookingProposalConversionTest extends TestCase
         $booking=\App\Models\Booking::lifecycleQuery()->findOrFail($proposal->fresh()->converted_booking_id);
         self::assertSame('Test Father',$booking->buyer_snapshot['father_name']);
         self::assertSame('Test Address',$booking->buyer_snapshot['address']);
+        self::assertSame($salesId,$booking->agreement_details['sales_employee']['user_id']);
         $this->assertDatabaseHas('bookings',['id'=>$booking->id,'park_facing'=>10,'carner_price'=>20,'total_price'=>230,'lifecycle_status'=>'draft']);
         $this->assertDatabaseHas('booking_details',['booking_id'=>$booking->id,'amount'=>40,'installment_details'=>'Advance']);
         $this->assertDatabaseCount('hold_plots',1);

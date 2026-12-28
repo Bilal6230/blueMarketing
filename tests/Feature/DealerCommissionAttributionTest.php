@@ -103,10 +103,10 @@ final class DealerCommissionAttributionTest extends TestCase
             $t->string('status')->default('active');$t->integer('cancel_status')->default(0);
             $t->timestamp('cancel_posted_at')->nullable();$t->text('buyer_snapshot')->nullable();
         });
-        Schema::table('booking_dealer_agreements',fn(Blueprint $t)=>$t->string('dealer_name')->default('Test Dealer'));
-        Schema::create('plots',function(Blueprint $t){$t->id();$t->string('name');});
+        Schema::table('booking_dealer_agreements',function(Blueprint $t){$t->string('dealer_name')->default('Test Dealer');$t->decimal('agreed_amount',15,2)->default(60000);});
+        Schema::create('plots',function(Blueprint $t){$t->id();$t->integer('project_id');$t->string('name');});
         Schema::create('leads',function(Blueprint $t){$t->id();$t->integer('project_id');$t->string('first_name');$t->string('last_name')->nullable();});
-        DB::table('plots')->insert(['id'=>1,'name'=>'A-17']);
+        DB::table('plots')->insert(['id'=>1,'project_id'=>10,'name'=>'A-17']);
         DB::table('leads')->insert(['id'=>1,'project_id'=>10,'first_name'=>'Current','last_name'=>'Buyer']);
         DB::table('bookings')->where('id',1)->update(['customer_id'=>1,'plot_id'=>1,'final_booking_number'=>'BK-10-1','buyer_snapshot'=>json_encode(['buyer_name'=>'Original Buyer'])]);
         foreach([2=>['cancel_status'=>1],3=>['lifecycle_status'=>'draft'],4=>['project_id'=>20],5=>['deleted_at'=>now()]] as $id=>$changes){
@@ -118,6 +118,7 @@ final class DealerCommissionAttributionTest extends TestCase
         self::assertSame([2,1],$options->pluck('id')->map(fn($id)=>(int)$id)->all());
         self::assertSame('Original Buyer',$options->first()->customer_name);
         self::assertSame('A-17',$options->first()->plot_name);
+        self::assertSame(60000,(int)$options->first()->agreed_amount);
         self::assertFalse($options->first()->historical);
         $retained=$s->options(10,[3,5,6]);
         self::assertSame([6,3,2,1],$retained->pluck('id')->map(fn($id)=>(int)$id)->all());

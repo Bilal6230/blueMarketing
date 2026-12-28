@@ -128,7 +128,7 @@ final class DailyVoucherApprovalController extends Controller
                 'DAILY_VOUCHER_APPROVER_NOT_AUTHORIZED' => 'You are not the assigned approver for this voucher.',
                 'DAILY_VOUCHER_SOURCE_NOT_FOUND' => 'The voucher source could not be found in this project.',
                 'DAILY_VOUCHER_APPROVER_INACTIVE' => 'Approver permission or active project access is missing.',
-                default => 'The voucher approval could not be completed safely.',
+                default => $approval->voucher_type==='CV'?\App\Services\Booking\DealerCommissionReservation::message($e->getMessage()):'The voucher approval could not be completed safely.',
             });
         }
         $message = $sameSourceRequest

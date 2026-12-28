@@ -317,11 +317,14 @@ class AccountingController extends Controller
             $projectId=$this->accountTypeProjectId();
             abort_unless($projectId > 0,400,'Select a project first.');
             $chosenType=$request->filled('acct_type') ? (int)$request->acct_type : null;
+            // Head masters are shared across projects and account types. Serialize
+            // manual create/rename on a common existing row before locking the
+            // selected project, rather than locking only the requested type.
+            DB::table('projects')->orderBy('id')->lockForUpdate()->firstOrFail();
             Project::whereKey($projectId)->lockForUpdate()->firstOrFail();
-            // The type master can be shared across projects: lock it to serialize
-            // simultaneous additions to the same global account type.
+            // Preserve the existing type-master lock and assignment semantics.
             $type=$chosenType ? AccountType::whereKey($chosenType)->lockForUpdate()->firstOrFail() : null;
-            $this->assertUniqueHeadName($projectId, $chosenType, $request->name);
+            $this->assertUniqueHeadName($request->name);
             $data = HeadAccounting::create([
 
                 'name' => $request->name,
@@ -352,8 +355,19 @@ class AccountingController extends Controller
         return back();
     }
 
-    /** Effective types honor a project's explicit assignment, including Pending. */
-    private function assertUniqueHeadName(int $projectId, ?int $typeId, string $name, ?int $except = null): void
+    /** No new manual duplicate of a shared head, including Pending and inactive masters. */
+    private function assertUniqueHeadName(string $name, ?int $except = null): void
+    {
+        $query = HeadAccounting::query()->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim($name))]);
+        if ($except !== null) $query->where('id', '!=', $except);
+        // Locking read sees the latest committed row under MySQL repeatable-read.
+        if ($query->lockForUpdate()->first(['id'])) {
+            throw ValidationException::withMessages(['name' => 'A Main Account with this name already exists. Choose the existing account or enter a different name.']);
+        }
+    }
+
+    /** For unchanged names in historical duplicates, keep the original type-assignment protection. */
+    private function assertUniqueHeadTypeAssignment(int $projectId, ?int $typeId, string $name, ?int $except = null): void
     {
         $query = HeadAccounting::query()->leftJoin('project_head_account_types as assignment', function ($join) use ($projectId) {
             $join->on('assignment.head_accounting_id','=','head_accountings.id')->where('assignment.project_id',$projectId);
@@ -361,7 +375,7 @@ class AccountingController extends Controller
         if ($except !== null) $query->where('head_accountings.id','!=',$except);
         $effective = 'CASE WHEN assignment.head_accounting_id IS NULL THEN head_accountings.acct_type ELSE assignment.account_type_id END';
         $typeId === null ? $query->whereRaw("($effective) IS NULL") : $query->whereRaw("($effective) = ?", [$typeId]);
-        if ($query->exists()) throw ValidationException::withMessages(['name'=>'A Main Account with this name already exists for the selected account type.']);
+        if ($query->lockForUpdate()->first(['head_accountings.id'])) throw ValidationException::withMessages(['name'=>'A Main Account with this name already exists for the selected account type.']);
     }
 
     private function normalizePartyInput(Request $request): void
@@ -458,6 +472,7 @@ class AccountingController extends Controller
         DB::beginTransaction();
         try {
             $projectId=$this->accountTypeProjectId();
+            DB::table('projects')->orderBy('id')->lockForUpdate()->firstOrFail();
             Project::whereKey($projectId)->lockForUpdate()->firstOrFail();
             $result = HeadAccounting::whereKey($request->id)->lockForUpdate()->firstOrFail();
             $oldStatus = (int) $result->is_active;
@@ -471,11 +486,16 @@ class AccountingController extends Controller
             $chosenType=$request->filled('acct_type') ? (int)$request->acct_type : null;
             $assignment=DB::table('project_head_account_types')->where('project_id',$projectId)->where('head_accounting_id',$result->id)->first();
             $currentType=$assignment ? $assignment->account_type_id : $result->acct_type;
-            if (mb_strtolower(trim((string)$result->name)) !== mb_strtolower($request->name)
-                || ($currentType === null ? null : (int)$currentType) !== $chosenType
-                || ($oldStatus === 0 && $newStatus === 1)) {
+            $renamed = mb_strtolower(trim((string)$result->name)) !== mb_strtolower($request->name);
+            $typeChanged = ($currentType === null ? null : (int)$currentType) !== $chosenType;
+            $reactivated = $oldStatus === 0 && $newStatus === 1;
+            if ($renamed || $typeChanged || $reactivated) {
                 if ($chosenType !== null) AccountType::whereKey($chosenType)->lockForUpdate()->firstOrFail();
-                $this->assertUniqueHeadName($projectId, $chosenType, $request->name, $result->id);
+                if ($renamed || $reactivated) {
+                    $this->assertUniqueHeadName($request->name, $result->id);
+                } else {
+                    $this->assertUniqueHeadTypeAssignment($projectId, $chosenType, $request->name, $result->id);
+                }
             }
             $result->update([
                 'name' => $request->name,

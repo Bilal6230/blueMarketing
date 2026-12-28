@@ -156,7 +156,17 @@ class CommissionVoucherController extends Controller
         $summary=app(\App\Services\Booking\CommissionAgreementSummary::class)->read($project,$id,(int)($data['page']??1));
         if($request->boolean('availability')){
             $e=$summary['evidence'];
-            return response()->json(['available'=>($e['authorization_ready']??false)?($e['available']??null):null])
+            $available=($e['authorization_ready']??false)?($e['available']??null):null;
+            $revision=app(\App\Services\Booking\DealerAgreementRevision::class);
+            $version=null;
+            if($user->can('request dealer agreement revision')&&($e['blocker']??null)!=='BOOKING_NOT_ELIGIBLE'){
+                try{[$agreement,$booking]=$revision->context($project,$id);$version=$revision->version($agreement,$booking);}catch(\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface){}
+            }
+            return response()->json(['available'=>$available,'agreed'=>(string)$summary['agreement']->agreed_amount,
+                'created'=>$e['created']??null,'remaining'=>$e['remaining']??null,
+                'message'=>isset($e['blocker'])?\App\Services\Booking\DealerCommissionReservation::message($e['blocker']):null,
+                'rows'=>$summary['rows'],'total'=>$summary['total'],'revision_version'=>$version])
+
                 ->header('Cache-Control','private, no-store');
         }
         return response()->view('admin.reports.vouchers.partials.commission-agreement-summary',$summary)->header('Cache-Control','private, no-store');
@@ -228,29 +238,31 @@ class CommissionVoucherController extends Controller
         );
         \App\Services\Finance\FinanceConnectionGuard::assertAllowed();
 
+        $automatic=$request->filled('booking_agreement_id');
         $data = $request->validate([
             'voucher_number' => ['required', 'string', 'max:64'],
             'reference' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'date' => ['required', 'date_format:Y-m-d'],
-            'accounts' => ['required', 'array', 'min:2', 'max:100'],
+            'accounts' => [$automatic?'exclude':'required', 'array', 'min:2', 'max:100'],
             'accounts.*' => ['required', 'integer', 'min:1'],
-            'sub_accounts' => ['required', 'array', 'min:2', 'max:100'],
+            'sub_accounts' => [$automatic?'exclude':'required', 'array', 'min:2', 'max:100'],
             'sub_accounts.*' => ['required', 'integer', 'min:1'],
-            'debit' => ['required', 'array', 'min:2', 'max:100'],
+            'debit' => [$automatic?'exclude':'required', 'array', 'min:2', 'max:100'],
             'debit.*' => ['required', 'regex:/^(0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,2})?$/D'],
-            'credit' => ['required', 'array', 'min:2', 'max:100'],
+            'credit' => [$automatic?'exclude':'required', 'array', 'min:2', 'max:100'],
             'credit.*' => ['required', 'regex:/^(0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,2})?$/D'],
             'booking_agreement_id' => ['nullable','integer','min:1'],
+            'commission_amount' => [$automatic?'required':'nullable','regex:/^(0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,2})?$/D'],
             'attachment' => ['nullable','file','mimes:pdf,jpg,jpeg,png','max:10240'],
             'line_description' => ['sometimes', 'array'],
             'line_description.*' => ['nullable', 'string', 'max:1000'],
         ]);
-        $keys = array_keys($data['accounts']);
+        $keys = array_keys($data['accounts']??[]);
         if (preg_match('/^CV-([0-9]+)$/D', $data['voucher_number'], $match)) {
             $data['voucher_number'] = (string) (int) $match[1];
         }
-        foreach (['sub_accounts', 'debit', 'credit'] as $field) {
+        if(!$automatic)foreach (['sub_accounts', 'debit', 'credit'] as $field) {
             if (array_keys($data[$field]) !== $keys) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
                     $field => 'Commission voucher line keys must match.',
@@ -262,7 +274,7 @@ class CommissionVoucherController extends Controller
             abort(403, 'Select a project before creating a commission voucher.');
         }
         \App\Services\Finance\FinanceWorkflowAccess::authorize($projectId);
-        $accounts = ProjectHeadSubhead::availableForPosting()
+        $accounts = $automatic?collect():ProjectHeadSubhead::availableForPosting()
             ->where('project_id', $projectId)
             ->whereIn('id', $data['sub_accounts'])
             ->get(['id', 'head_accounting_id'])->keyBy('id');
@@ -288,7 +300,10 @@ class CommissionVoucherController extends Controller
         try {
             $document=$documents->stage($projectId,$request->file('attachment'));
             $id=DB::transaction(function()use($projectId,$data,$lines,$documents,$document){
-            $lines=app(\App\Services\Booking\DealerCommissionReservation::class)->applyVoucherAgreement($projectId,$lines,isset($data['booking_agreement_id'])?(int)$data['booking_agreement_id']:null);
+            DB::table('projects')->where('id',$projectId)->lockForUpdate()->firstOrFail();
+            if(!empty($data['booking_agreement_id']))$lines=app(\App\Services\Booking\DealerCommissionReservation::class)
+                ->automaticLines($projectId,(int)$data['booking_agreement_id'],(string)$data['commission_amount'],$data['description']??null);
+
             $id = (new \App\Services\Finance\CommissionDraftWorkflow())
                 ->createDraft($projectId, $data['voucher_number'], $data['date'],
                     $lines, (int) Auth::id(), [
@@ -300,7 +315,7 @@ class CommissionVoucherController extends Controller
         } catch (\DomainException $e) {
             $documents->discard($document);
             throw \Illuminate\Validation\ValidationException::withMessages([
-                'voucher_number' => \App\Services\Booking\DealerCommissionReservation::message($e->getMessage()),
+                ($automatic?'commission_amount':'voucher_number') => \App\Services\Booking\DealerCommissionReservation::message($e->getMessage()),
             ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             $documents->discard($document);throw $e;
@@ -390,7 +405,7 @@ class CommissionVoucherController extends Controller
                     'Commission financial posting could not be confirmed. No ledger entries were activated.',
                 'V2_CV_REPLAY_CONFLICT','V2_CV_REPLAY_TAMPERED' =>
                     'This Commission posting already exists with different accounting details.',
-                'CV_COMMISSION_ELIGIBILITY_EXCEEDED','CV_BOOKING_AGREEMENT_REQUIRED','CV_ATTRIBUTION_REQUIRED','CV_AGREEMENT_ACCOUNT_MISMATCH','CV_AGREEMENT_REQUIRES_CREDIT' => \App\Services\Booking\DealerCommissionReservation::message($e->getMessage()),
+                'CV_COMMISSION_ELIGIBILITY_EXCEEDED','CV_BOOKING_AGREEMENT_REQUIRED','CV_ATTRIBUTION_REQUIRED','CV_AGREEMENT_ACCOUNT_MISMATCH','CV_AGREEMENT_REQUIRES_CREDIT','BOOKING_NOT_ELIGIBLE','BOOKING_COMMISSION_POLICY_REQUIRED','SALE_RECONCILIATION_REQUIRED','PAYMENT_ATTRIBUTION_REQUIRED','FINAL_RECEIPT_POSTING_RECONCILIATION_REQUIRED','TRANSFER_HISTORY_RECONCILIATION_REQUIRED','TRANSFER_ADJUSTMENT_RECONCILIATION_REQUIRED','DEALER_ACCOUNT_RECONCILIATION_REQUIRED' => \App\Services\Booking\DealerCommissionReservation::message($e->getMessage()),
                 default => 'Commission approval could not be posted. Please check voucher relationships and contact the administrator.',
             };
             if ($request->expectsJson() || $request->ajax()) {
@@ -542,6 +557,10 @@ class CommissionVoucherController extends Controller
         }
         $x = $this->getCommonData($readOnly
             ? 'View Approved Commission Voucher' : 'Edit Commision Voucher', 'CV');
+        $linkedIds=$voucher->details->pluck('booking_dealer_agreement_id')->filter()->unique();
+        // Preserve rather than silently remap any existing booking CV.
+        if($linkedIds->count()>1)$readOnly=true;
+        $x['linkedCommission']=$linkedIds->count()>0;
         $x['readOnly'] = $readOnly;
         $centralApproval=\Illuminate\Support\Facades\Schema::hasTable('daily_voucher_approvals')
             && DB::table('daily_voucher_approvals')->where('project_id',(int)getSelectedTown())
@@ -645,7 +664,21 @@ class CommissionVoucherController extends Controller
 
         try {
             $existingLinks=DB::table('commision_voucher_details')->where('commision_voucher_id',(int)$id)->whereNull('deleted_at');
-            if(\Illuminate\Support\Facades\Schema::hasColumn('commision_voucher_details','booking_dealer_agreement_id') && $existingLinks->whereNotNull('booking_dealer_agreement_id')->distinct()->count('booking_dealer_agreement_id')>1) throw new \DomainException('CV_MULTIPLE_AGREEMENTS_EDIT');
+            if(\Illuminate\Support\Facades\Schema::hasColumn('commision_voucher_details','booking_dealer_agreement_id')){
+                $links=(clone $existingLinks)->whereNotNull('booking_dealer_agreement_id')->distinct()->pluck('booking_dealer_agreement_id');
+                if($links->count()>1)throw new \DomainException('CV_MULTIPLE_AGREEMENTS_EDIT');
+                $selected=(int)($data['booking_agreement_id']??0);
+                if($links->isNotEmpty()){
+                    if((int)$links->first()!==$selected)throw new \DomainException('CV_EXISTING_AGREEMENT_IMMUTABLE');
+                    $stored=(clone $existingLinks)->get()->keyBy('id');
+                    if($stored->count()!==count($lines))throw new \DomainException('CV_EXISTING_ACCOUNTS_IMMUTABLE');
+                    foreach($lines as $line){
+                        $old=$stored->get($line['detail_id']);
+                        if(!$old||(int)$old->account_id!==$line['account_id']||((bccomp((string)$old->credit,'0',2)>0)!==(bccomp($line['credit'],'0',2)>0)))
+                            throw new \DomainException('CV_EXISTING_ACCOUNTS_IMMUTABLE');
+                    }
+                }elseif($selected)throw new \DomainException('CV_EXISTING_AGREEMENT_IMMUTABLE');
+            }
             $lines=app(\App\Services\Booking\DealerCommissionReservation::class)->applyVoucherAgreement($projectId,$lines,isset($data['booking_agreement_id'])?(int)$data['booking_agreement_id']:null);
         } catch (\DomainException $e) { throw \Illuminate\Validation\ValidationException::withMessages(['voucher'=>\App\Services\Booking\DealerCommissionReservation::message($e->getMessage())]); }
         if (\App\Services\Finance\FinanceWorkflowAccess::selected()
@@ -659,6 +692,19 @@ class CommissionVoucherController extends Controller
                 DB::table('projects')->where('id',$projectId)->lockForUpdate()->firstOrFail();
                 $source=CommisionVoucher::query()->where('project_id',$projectId)
                     ->whereKey((int)$id)->firstOrFail();
+                if(\Illuminate\Support\Facades\Schema::hasColumn('commision_voucher_details','booking_dealer_agreement_id')){
+                    $stored=DB::table('commision_voucher_details')->where('commision_voucher_id',(int)$id)->whereNull('deleted_at')->lockForUpdate()->get()->keyBy('id');
+                    $linked=$stored->pluck('booking_dealer_agreement_id')->filter()->unique();
+                    if($linked->isNotEmpty()){
+                        if($linked->count()!==1||(int)$linked->first()!==(int)($data['booking_agreement_id']??0)||$stored->count()!==count($lines))
+                            throw new \DomainException('CV_EXISTING_AGREEMENT_IMMUTABLE');
+                        foreach($lines as $line){
+                            $old=$stored->get($line['detail_id']);
+                            if(!$old||(int)$old->account_id!==$line['account_id']||((bccomp((string)$old->credit,'0',2)>0)!==(bccomp($line['credit'],'0',2)>0)))
+                                throw new \DomainException('CV_EXISTING_ACCOUNTS_IMMUTABLE');
+                        }
+                    }elseif(!empty($data['booking_agreement_id']))throw new \DomainException('CV_EXISTING_AGREEMENT_IMMUTABLE');
+                }
                 $meta=array_intersect_key($data,array_flip(['reference','description']));
                 if ($document && (string)$source->status!=='draft') abort(409,'Posted voucher documents are protected.');
                 if ((string)$source->status==='approved') {

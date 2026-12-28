@@ -31,7 +31,7 @@ final class CrmOperationalReportsTest extends TestCase
             $t->string('response')->nullable();$t->dateTime('activity_at')->nullable();$t->dateTime('follow_up')->nullable();$t->timestamps();});
         Schema::create('pending_updates',function(Blueprint $t){$t->id();$t->string('table_name');$t->integer('record_id');$t->string('status');$t->text('new_values');$t->text('old_values')->nullable();$t->integer('submitted_by')->nullable();$t->integer('approved_by')->nullable();$t->timestamps();});
         Schema::create('settings',function(Blueprint $t){$t->id();$t->string('key')->unique();$t->string('value')->nullable();$t->string('name');$t->string('type');$t->string('category');$t->timestamps();$t->softDeletes();});
-        Schema::create('bookings',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('customer_id');$t->integer('broker_id')->nullable();$t->integer('user_id');$t->decimal('total_price',14,2);$t->dateTime('booking_date');$t->string('status');$t->string('cancel_status');$t->dateTime('cancel_posted_at')->nullable();$t->string('lifecycle_status')->nullable();$t->softDeletes();});
+        Schema::create('bookings',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('customer_id');$t->integer('broker_id')->nullable();$t->integer('user_id');$t->text('agreement_details')->nullable();$t->decimal('total_price',14,2);$t->dateTime('booking_date');$t->string('status');$t->string('cancel_status');$t->dateTime('cancel_posted_at')->nullable();$t->string('lifecycle_status')->nullable();$t->softDeletes();});
         Schema::create('dealers',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('project_head_subhead_id');$t->string('name');$t->boolean('is_active')->default(true);});
         Schema::create('project_head_subheads',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('subhead_accounting_id');});
         DB::table('projects')->insert([['id'=>1,'project'=>'QA 1','is_active'=>1],['id'=>2,'project'=>'QA 2','is_active'=>1]]);
@@ -40,7 +40,7 @@ final class CrmOperationalReportsTest extends TestCase
         DB::table('roles')->insert(['id'=>1,'name'=>'superadmin','guard_name'=>'web']);
         DB::table('model_has_roles')->insert(['role_id'=>1,'model_type'=>User::class,'model_id'=>1]);
         $gate=new \Illuminate\Auth\Access\Gate($this->app,fn()=>User::find(1));
-        $gate->before(fn($user,$ability)=>in_array($ability,['read lead','lead report'],true) || ((int)$user->id===1 && in_array($ability,['update setting','assign lead','update lead','read booking','view booking report','read accounting','read dealer'],true)));
+        $gate->before(fn($user,$ability)=>in_array($ability,['read lead','lead report'],true) || ((int)$user->id===3 && $ability==='read employee task') || ((int)$user->id===1 && in_array($ability,['update setting','assign lead','update lead','read booking','view booking report','read accounting','read dealer','read employee task'],true)));
         $this->app->instance(\Illuminate\Contracts\Auth\Access\Gate::class,$gate);
         Gate::clearResolvedInstance(\Illuminate\Contracts\Auth\Access\Gate::class);
         foreach([
@@ -73,7 +73,7 @@ final class CrmOperationalReportsTest extends TestCase
         return app(OperationalReports::class)->data(User::findOrFail($actor),1,$filters+['report'=>$kind,'from'=>'2026-12-01','to'=>'2026-12-27']);
     }
 
-    public function test_all_fifteen_reports_return_aligned_rows_and_no_cross_project_data():void
+    public function test_all_sixteen_reports_return_aligned_rows_and_no_cross_project_data():void
     {
         foreach(OperationalReports::REPORTS as $kind=>$label){
             $result=$this->report($kind);
@@ -82,7 +82,7 @@ final class CrmOperationalReportsTest extends TestCase
             self::assertStringNotContainsString('Foreign Private',json_encode($result));
             self::assertStringNotContainsString('Foreign call',json_encode($result));
         }
-        self::assertCount(15,OperationalReports::REPORTS);
+        self::assertCount(16,OperationalReports::REPORTS);
         $staff=$this->report('staff',1,['employee'=>2])['rows'][0];
         self::assertSame(['Agent',1,2,1,90,0,1,'1.00',0,0,0,'0.00'],$staff);
         self::assertSame(30.0,(float)$this->report('response',1,['employee'=>2])['rows'][0][5]);
@@ -181,6 +181,58 @@ final class CrmOperationalReportsTest extends TestCase
         $unknown=$catalog->resolve($actor,1,'query-crm-insights',['report'=>'staff','employee'=>'Foreign']);
         self::assertFalse($unknown['navigate']);
         self::assertSame(['employee'],$unknown['missing']);
+    }
+
+    public function test_overall_uses_explicit_sales_employee_task_evidence_and_exact_target():void
+    {
+        Schema::create('employee_profiles',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('user_id')->nullable();$t->string('name');$t->string('employee_code');$t->boolean('is_active');});
+        Schema::create('employee_tasks',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('employee_profile_id')->nullable();$t->integer('assigned_to')->nullable();$t->string('status');$t->date('start_date')->nullable();$t->date('due_date')->nullable();$t->dateTime('completed_at')->nullable();$t->timestamps();$t->softDeletes();});
+        DB::table('employee_profiles')->insert([
+            ['id'=>1,'project_id'=>1,'user_id'=>2,'name'=>'Agent','employee_code'=>'EMP2','is_active'=>1],
+            ['id'=>2,'project_id'=>1,'user_id'=>null,'name'=>'Staff only','employee_code'=>'EMP3','is_active'=>1],
+            ['id'=>3,'project_id'=>2,'user_id'=>4,'name'=>'Forbidden','employee_code'=>'EMP4','is_active'=>1],
+        ]);
+        DB::table('employee_tasks')->insert([
+            ['project_id'=>1,'employee_profile_id'=>1,'assigned_to'=>2,'status'=>'completed','start_date'=>'2026-12-20','due_date'=>'2026-12-21','completed_at'=>'2026-12-22 03:00:00'],
+            ['project_id'=>1,'employee_profile_id'=>1,'assigned_to'=>2,'status'=>'new','start_date'=>'2026-12-23','due_date'=>'2026-12-27','completed_at'=>null],
+            ['project_id'=>1,'employee_profile_id'=>2,'assigned_to'=>null,'status'=>'new','start_date'=>'2026-12-23','due_date'=>'2026-12-27','completed_at'=>null],
+        ]);
+        DB::table('bookings')->where('id',1)->update(['user_id'=>1,'agreement_details'=>json_encode(['sales_employee'=>['user_id'=>2,'name'=>'Agent']])]);
+        $svc=app(OperationalReports::class);$svc->saveTarget(User::find(1),1,['project'=>1,'employee'=>2,'metric'=>'sale_value','from'=>'2026-12-01','to'=>'2026-12-27','target'=>'20000']);
+        $row=$this->report('overall',1,['employee'=>2])['rows'][0];
+        self::assertSame(['Agent (EMP2)',2,1,1,'50.00',1,'0.04',1,1,'12345.67','20000','61.72'],$row);
+        self::assertSame(['Staff only (EMP3)',1,0,0,'0.00',null,null,null,null,null,null,null],$this->report('overall',1,['employee'=>'profile-2'])['rows'][0]);
+        self::assertSame('12345.67',collect($this->report('targets',1,['employee'=>2])['rows'])->first(fn($r)=>$r[1]==='Approved active sale value (PKR)')[3]);
+        DB::table('bookings')->where('id',1)->update(['agreement_details'=>null]);
+        self::assertStringContainsString('1 booking(s), PKR 12345.67',implode('|',$this->report('overall')['notes']));
+        self::assertSame('0.00',$this->report('overall',1,['employee'=>2])['rows'][0][9]);
+        DB::table('pending_updates')->insert(['table_name'=>'employee_task_team','record_id'=>1,'status'=>'approved',
+            'new_values'=>json_encode(['project_id'=>1,'manager_id'=>3,'employee_profile_ids'=>[1]])]);
+        $team=$this->report('overall',1,['monitor'=>3]);
+        self::assertSame([3=>'Monitor'],$team['monitorOptions']);
+        self::assertCount(1,$team['rows']);
+        self::assertSame('Agent (EMP2)',$team['rows'][0][0]);
+        $monitorTeam=$this->report('overall',3,['monitor'=>3]);
+        self::assertCount(1,$monitorTeam['rows']);
+        self::assertSame(2,$monitorTeam['rows'][0][1]);
+        self::assertNull($monitorTeam['rows'][0][9]);
+        self::assertStringNotContainsString('Forbidden',json_encode($this->report('overall')));
+        self::assertNull($this->report('overall',2,['employee'=>2])['rows'][0][1]);
+        self::assertNull($this->report('overall',2,['employee'=>2])['rows'][0][9]);
+    }
+
+    public function test_invalid_browser_report_is_422_not_asset_redirect():void
+    {
+        $this->actingAs(User::find(1))->withCredentials()->withCookie('selected_action','1');
+        $this->from('/images/default-avatar.svg')->get(route('report.crm-insights.index',['report'=>'daily']))->assertStatus(422);
+    }
+
+    public function test_missing_recording_actor_is_not_guessed_from_owner():void
+    {
+        DB::table('works')->insert(['lead_id'=>1,'user_id'=>0,'type'=>1,'call_status'=>2,'call_duration'=>'95','activity_at'=>'2026-12-25 09:00:00','created_at'=>'2026-12-25 09:00:00']);
+        $rows=collect($this->report('staff')['rows']);
+        self::assertSame(95,$rows->first(fn($r)=>$r[0]==='Unassigned (no recorded employee)')[4]);
+        self::assertSame(90,$rows->first(fn($r)=>$r[0]==='Agent')[4]);
     }
 
 }

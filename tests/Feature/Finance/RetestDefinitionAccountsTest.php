@@ -61,24 +61,46 @@ final class RetestDefinitionAccountsTest extends TestCase
         ])->assertCreated()->json('id');
     }
 
-    public function test_head_duplicate_on_create_and_rename_with_effective_type_and_case():void
+    public function test_manual_head_names_are_case_insensitively_unique_across_types_and_projects():void
     {
         $first=$this->createHead(' QA Def Head ',1);
-        $other=$this->createHead('QA Def Head',2);
+        $other=$this->createHead('Distinct Head',2);
         $this->createHead('QA Local Type Head',3);
-        $this->postJson(route('accounting.head_store'),['name'=>' qa DEF HEAD ','acct_type'=>1,'is_active'=>1])
+        foreach ([null, 1, 2, 3] as $type) {
+            $this->postJson(route('accounting.head_store'),['name'=>' qa DEF HEAD ','acct_type'=>$type,'is_active'=>1])
+                ->assertUnprocessable()->assertJsonValidationErrors('name');
+        }
+        $this->putJson(route('accounting.head_update'),['id'=>$other,'name'=>'qa def head','acct_type'=>2,'is_active'=>1])
             ->assertUnprocessable()->assertJsonValidationErrors('name');
-        $this->putJson(route('accounting.head_update'),['id'=>$other,'name'=>'qa def head','acct_type'=>1,'is_active'=>1])
-            ->assertUnprocessable()->assertJsonValidationErrors('name');
-        $this->postJson(route('accounting.head_store'),['name'=>'qa LOCAL TYPE head','acct_type'=>3,'is_active'=>1])
+        $this->postJson(route('accounting.head_store'),['name'=>'qa LOCAL TYPE head','acct_type'=>null,'is_active'=>1])
             ->assertUnprocessable()->assertJsonValidationErrors('name');
         $this->assertDatabaseHas('head_accountings',['id'=>$first,'name'=>'QA Def Head','acct_type'=>1]);
-        $this->assertDatabaseHas('project_head_account_types',['head_accounting_id'=>$other,'project_id'=>9,'account_type_id'=>2]);
+        $this->assertDatabaseHas('head_accountings',['id'=>$other,'name'=>'Distinct Head','acct_type'=>2]);
         $this->assertDatabaseCount('head_accountings',3);
         $this->withUnencryptedCookie('selected_action','10');
+        $this->postJson(route('accounting.head_store'),['name'=>'QA def Head','acct_type'=>2,'is_active'=>1])
+            ->assertUnprocessable()->assertJsonValidationErrors('name');
         // Project-specific type 3 is unavailable in project 10.
         $this->postJson(route('accounting.head_store'),['name'=>'QA Local Type Head','acct_type'=>3,'is_active'=>1])
             ->assertUnprocessable()->assertJsonValidationErrors('acct_type');
+    }
+
+    public function test_existing_same_name_head_ids_and_types_remain_unchanged_until_explicit_review():void
+    {
+        $first=$this->createHead('Sales',1);
+        $legacy=DB::table('head_accountings')->insertGetId(['name'=>'sales','acct_type'=>2,'is_active'=>1]);
+        DB::table('project_head_account_types')->insert(['project_id'=>9,'head_accounting_id'=>$legacy,'account_type_id'=>2]);
+        // Unchanged legacy name and type are not a new duplicate.
+        $this->putJson(route('accounting.head_update'),['id'=>$legacy,'name'=>'sales','acct_type'=>2,'is_active'=>1])
+            ->assertOk();
+        $this->assertDatabaseCount('head_accountings',2);
+        $this->assertDatabaseHas('head_accountings',['id'=>$first,'name'=>'Sales','acct_type'=>1]);
+        $this->assertDatabaseHas('head_accountings',['id'=>$legacy,'name'=>'sales','acct_type'=>2]);
+        $this->assertDatabaseHas('project_head_account_types',['project_id'=>9,'head_accounting_id'=>$legacy,'account_type_id'=>2]);
+        // Explicit correction retains its ID and native assignment.
+        $this->putJson(route('accounting.head_update'),['id'=>$legacy,'name'=>'Retail Sales','acct_type'=>2,'is_active'=>1])
+            ->assertOk();
+        $this->assertDatabaseHas('head_accountings',['id'=>$legacy,'name'=>'Retail Sales','acct_type'=>2]);
     }
 
     public function test_phone_optional_for_every_account_type_and_dashed_cnic_is_normalized():void

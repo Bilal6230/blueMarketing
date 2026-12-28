@@ -803,7 +803,7 @@ class AttendanceController extends Controller
 
     public function saveMapping(Request $request)
     {
-        abort_unless($this->canManage(), 403);
+        abort_unless($this->canManage() && $request->user()->can('update setting'), 403);
         $projectId = $this->projectId();
         abort_unless(Schema::hasTable('attendance_devices') && Schema::hasTable('attendance_device_user_mappings'), 503, 'Attendance device tables are missing. Run the pending database migrations.');
         $device = AttendanceDevice::where('project_id', $projectId)->findOrFail($request->input('device_id'));
@@ -811,11 +811,13 @@ class AttendanceController extends Controller
             'employee_profile_id' => ['required','integer',
                 Rule::exists('employee_profiles','id')->where('project_id',$projectId)],
             'device_user_id' => ['required','string','max:100'],
-            'replace_existing' => ['sometimes','boolean'],
         ]);
         $profile = EmployeeProfile::where('project_id',$projectId)
             ->where('is_active',true)->findOrFail($data['employee_profile_id']);
-        \Illuminate\Support\Facades\DB::transaction(function () use ($device,$profile,$data,$request): void {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($device,$profile,$data,$request,$projectId): void {
+            // Serialize competing mappings (even if the requested ID does not yet exist).
+            AttendanceDevice::where('project_id',$projectId)->whereKey($device->id)->lockForUpdate()->firstOrFail();
+            $profile = EmployeeProfile::where('project_id',$projectId)->where('is_active',true)->whereKey($profile->id)->lockForUpdate()->firstOrFail();
             $existingProfile = AttendanceDeviceUserMapping::query()
                 ->where('attendance_device_id',$device->id)
                 ->where('employee_profile_id',$profile->id)->lockForUpdate()->first();
@@ -827,10 +829,28 @@ class AttendanceController extends Controller
             $mapping = AttendanceDeviceUserMapping::query()
                 ->where('attendance_device_id',$device->id)
                 ->where('device_user_id',$data['device_user_id'])->lockForUpdate()->first();
-            if ($mapping && (int)$mapping->employee_profile_id !== (int)$profile->id
-                && empty($data['replace_existing'])) {
+            // An edit of the same employee/ID is safe; a legacy login mapping
+            // can only be converted to that login's own staff profile.
+            $sameIdentity = $mapping && (
+                (int)$mapping->employee_profile_id === (int)$profile->id
+                || (!$mapping->employee_profile_id && $mapping->user_id !== null
+                    && (int)$mapping->user_id === (int)$profile->user_id)
+            );
+            if ($mapping && !$sameIdentity) {
+                $current = $mapping->employee_profile_id
+                    ? EmployeeProfile::where('project_id',$projectId)->find($mapping->employee_profile_id)
+                    : null;
+                $legacy = !$mapping->employee_profile_id && $mapping->user_id
+                    ? User::withTrashed()->where('project_id',$projectId)->find($mapping->user_id)
+                    : null;
+                $currentName = $current?->name;
+                if ($current && !$currentName && $current->user_id) {
+                    $currentName = User::withTrashed()->where('project_id',$projectId)->whereKey($current->user_id)->value('name');
+                }
+                $owner = $current ? (($currentName ?: 'Employee').' ('.$current->employee_code.')')
+                    : ($legacy?->name ?? 'an existing employee');
                 throw \Illuminate\Validation\ValidationException::withMessages([
-                    'device_user_id'=>'This machine ID is already assigned. Confirm replacement before saving.',
+                    'device_user_id'=>'This machine ID is already assigned to '.$owner.'. Remove the existing mapping explicitly before linking a different employee.',
                 ]);
             }
             $before = $mapping ? [

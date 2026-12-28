@@ -46,8 +46,32 @@ final class CommissionExpenseAccount
         });
     }
 
+    public function validExpense(int $project,int $id):bool
+    {
+        if(!Schema::hasTable('project_head_account_types')||!Schema::hasTable('account_types'))return false;
+        $account=app(FinancialAccountMapping::class)->options($project)->whereKey($id)->first();
+        if(!$account)return false;
+        return DB::table('project_head_account_types as t')->join('account_types as c','c.id','=','t.account_type_id')
+            ->where('t.project_id',$project)->where('t.head_accounting_id',$account->head_accounting_id)->where('c.status',1)
+            ->where(function($q){
+                $q->whereRaw('UPPER(TRIM(c.name)) = ?',[self::CATEGORY]);
+                if(Schema::hasColumn('account_types','default_code'))
+                    $q->orWhere('c.default_code',DefaultChartOfAccountsService::defaultCode('category',self::CATEGORY));
+            })->when(Schema::hasColumn('project_head_account_types','deleted_at'),fn($q)=>$q->whereNull('t.deleted_at'))
+            ->when(Schema::hasColumn('account_types','deleted_at'),fn($q)=>$q->whereNull('c.deleted_at'))->exists();
+    }
+
     public function lookup(int $project): ?int
     {
+        // Administrator's explicit active mapping takes precedence. An invalid
+        // explicit mapping must fail closed, not silently fall back to a name.
+        $configured=app(FinancialAccountMapping::class)->values($project);
+        if(array_key_exists('dealer.commission_expense',$configured)){
+            $id=(int)$configured['dealer.commission_expense'];
+            return $this->validExpense($project,$id)?$id:null;
+        }
+        // Preserve the exact existing canonical configured/provisioned account
+        // for installations that predate this explicit settings role.
         $head=$this->head($project);
         if(!$head)return null;
         $ids=ProjectHeadSubhead::availableForPosting()->where('project_id',$project)

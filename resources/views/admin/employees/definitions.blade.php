@@ -27,6 +27,9 @@
  </div></section>
  <section class="content"><div class="container-fluid">
   <div class="alert alert-info">Employee profiles, salary and duty timings are maintained in <strong>Staff &amp; Employees</strong>. Codes for new departments, designations and categories are generated automatically when saved.</div>
+  @if(!empty($duplicateDefinitions))
+   <div class="alert alert-warning">Existing duplicate names are flagged below with their matching codes. Review staff assignments before renaming or deactivating a duplicate. Historical employee and payroll references are preserved; no records have been merged or deleted.</div>
+  @endif
   <div class="row">
    @foreach(['department'=>'Departments','designation'=>'Designations','category'=>'Categories'] as $kind=>$title)
     <div class="col-xl-4 mb-3">
@@ -38,7 +41,9 @@
        <thead><tr><th>Code</th><th>Name</th><th>Status</th><th>Action</th></tr></thead>
        <tbody>
        @forelse($definitions->get($kind,collect()) as $item)
-        <tr><td><strong>{{ $item->code }}</strong></td><td>{{ $item->name }}</td>
+        <tr><td><strong>{{ $item->code }}</strong></td><td>{{ $item->name }}
+         @if(isset($duplicateDefinitions[$item->id]))<div class="small text-dark"><span class="badge badge-warning">Duplicate name</span> Matches {{ implode(', ', $duplicateDefinitions[$item->id]) }}</div>@endif
+         </td>
          <td><span class="badge badge-{{ $item->is_active?'success':'secondary' }}">{{ $item->is_active?'Active':'Inactive' }}</span></td>
          <td>@canany(['update user','update employee'])<button type="button" class="btn btn-outline-primary btn-sm definition-edit"
            data-id="{{ $item->id }}" data-kind="{{ $kind }}" data-name="{{ $item->name }}" data-active="{{ $item->is_active?'1':'0' }}" data-code="{{ $item->code }}">Edit</button>@else — @endcanany</td>

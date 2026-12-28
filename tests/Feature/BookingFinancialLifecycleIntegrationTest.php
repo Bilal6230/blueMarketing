@@ -547,6 +547,91 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         });
     }
 
+    public function test_retest_booking_commission_auto_accounts_and_cancelled_draft_release():void
+    {
+        $booking=$this->prepare();$this->commissionSchema();
+        $booking->forceFill(['lifecycle_status'=>'approved','final_booking_number'=>'BK-1-00000001',
+            'dicount_value'=>'0.00','agreement_details'=>['dealer_commission_policy'=>['threshold'=>'25.0000']]]);
+        DB::table('bookings')->insert(array_intersect_key($booking->getAttributes(),array_flip([
+            'id','project_id','customer_id','plot_id','total_price','booking_date','status','cancel_status','lifecycle_status',
+            'final_booking_number','dicount_value','agreement_details'])));
+        $this->journal('BOOKING-1',[[104,500,0],[103,0,500]],$this->source('Bo','sale',500,0));
+        DB::table('dealers')->insert(['id'=>1,'project_id'=>1,'project_head_subhead_id'=>105]);
+        DB::table('booking_dealer_agreements')->insert(['id'=>1,'booking_id'=>1,'dealer_id'=>1,'agreed_amount'=>50]);
+        DB::table('head_accountings')->insert(['id'=>31,'name'=>'Commission']);
+        DB::table('subhead_accountings')->insert(['id'=>126,'name'=>'Commission Expense']);
+        DB::table('project_head_subheads')->insert(['id'=>106,'project_id'=>1,'head_accounting_id'=>31,'subhead_accounting_id'=>126]);
+        Schema::create('account_types',function(Blueprint $t){$t->id();$t->string('name');$t->boolean('status');});
+        Schema::create('project_head_account_types',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('head_accounting_id');$t->integer('account_type_id');});
+        DB::table('account_types')->insert(['id'=>1,'name'=>'PURCHASES & DIRECT PROJECT COSTS','status'=>1]);
+        DB::table('project_head_account_types')->insert(['project_id'=>1,'head_accounting_id'=>31,'account_type_id'=>1]);
+        $mappings=app(\App\Services\Finance\FinancialAccountMapping::class)->values(1);
+        DB::table('projects')->where('id',1)->update(['financial_account_mappings'=>json_encode($mappings+['dealer.commission_expense'=>106])]);
+        DB::transaction(fn()=>app(FinalBookingReceipt::class)->post($booking,$this->movement('cv-retest-receipt-1','62.50'),7));
+        $reservation=app(\App\Services\Booking\DealerCommissionReservation::class);
+        $workflow=app(\App\Services\Finance\CommissionDraftWorkflow::class);
+        $eligibility=app(\App\Services\Booking\DealerCommissionEligibility::class);
+        self::assertSame('25.00',$eligibility->estimate(1,1)['available']);
+        $lines=$reservation->automaticLines(1,1,'10.00','Commission');
+        self::assertSame([106,105],array_column($lines,'account_id'));
+        self::assertSame(['10.00','0.00'],array_column($lines,'debit'));
+        self::assertSame(['0.00','10.00'],array_column($lines,'credit'));
+        $first=$workflow->createDraft(1,'1','2026-12-01',$lines,7);
+        $workflow->approveAndPost(1,$first,'cv-retest-approved-1',7);
+        $actor=\Mockery::mock(\App\Models\User::class)->makePartial();$actor->forceFill(['id'=>7,'project_id'=>1]);
+        $actor->shouldReceive('can')->andReturn(true);
+        \Illuminate\Support\Facades\Auth::setUser($actor);
+        $request=\Illuminate\Http\Request::create('/admin/commision-voucher/create','POST',[
+            'voucher_number'=>'2','date'=>'2026-12-01','description'=>'Test automatic booking commission','booking_agreement_id'=>1,
+            'commission_amount'=>'15.00','accounts'=>[30,30],'sub_accounts'=>[105,105],
+            'debit'=>['15.00','0.00'],'credit'=>['0.00','15.00'],
+        ],['selected_action'=>'1'],[],['HTTP_ACCEPT'=>'application/json']);
+        $request->setRouteResolver(fn()=>app('router')->getRoutes()->getByName('commision.voucher.store'));
+        app()->instance('request',$request);
+        $controller=app(\App\Http\Controllers\CommissionVoucherController::class);
+        $request->request->remove('commission_amount');
+        try{$controller->store($request);self::fail('Old account arrays cannot bypass a booking commission amount');}
+        catch(\Illuminate\Validation\ValidationException $e){self::assertArrayHasKey('commission_amount',$e->errors());}
+        $request->merge(['commission_amount'=>'15.00']);
+        $response=$controller->store($request);
+        self::assertSame(201,$response->getStatusCode());
+        $second=$response->getData()->voucher_id;
+        self::assertEquals([106,105],DB::table('commision_voucher_details')->where('commision_voucher_id',$second)->orderBy('id')->pluck('account_id')->all());
+
+        $summary=app(\App\Services\Booking\CommissionAgreementSummary::class);
+        $state=$summary->read(1,1)['evidence'];
+        self::assertSame('25.00',$state['created']);self::assertSame('25.00',$state['remaining']);
+        self::assertSame('0.00',$state['available']);
+        $report=app(\App\Services\Dashboard\PaymentOutstandingReport::class);
+        self::assertSame('15.00',$report->report(1)[0]['reserved']);
+        self::assertSame('437.50',$report->customers(1)[0]['outstanding']);
+        $posted=DB::table('ledgers')->where('type','CV')->where('is_active',1)->get()->toArray();
+        Schema::table('daily_voucher_approvals',function(Blueprint $t){$t->integer('decided_by')->nullable();$t->dateTime('decided_at')->nullable();$t->string('rejection_reason')->nullable();$t->timestamps();});
+        Schema::create('daily_voucher_approval_events',function(Blueprint $t){$t->id();$t->integer('approval_id');$t->string('event');$t->integer('actor_id');$t->string('remarks')->nullable();$t->timestamps();});
+        $approval=DB::table('daily_voucher_approvals')->insertGetId(['project_id'=>1,'voucher_type'=>'CV','source_table'=>'commision_vouchers','source_id'=>$second,'status'=>'pending']);
+        $cancel=app(\App\Services\Booking\CancelledBookingCommission::class);
+        DB::transaction(function()use($cancel){
+            DB::table('bookings')->where('id',1)->update(['cancel_status'=>'1','cancel_posted_at'=>now()]);
+            $cancel->releaseAll(1,1,7);
+        });
+        self::assertNotNull(DB::table('commision_vouchers')->where('id',$second)->value('deleted_at'));
+        self::assertNull(DB::table('commision_vouchers')->where('id',$first)->value('deleted_at'));
+        self::assertEquals($posted,DB::table('ledgers')->where('type','CV')->where('is_active',1)->get()->toArray());
+        self::assertSame('0.00',$report->report(1)[0]['reserved']);
+        self::assertSame(['Archived','Posted (verified)'],array_column($summary->read(1,1)['rows'],'state'));
+        self::assertSame([],$cancel->candidates(1,1));
+        self::assertSame('rejected',DB::table('daily_voucher_approvals')->where('id',$approval)->value('status'));
+        self::assertStringContainsString('cancelled',DB::table('daily_voucher_approvals')->where('id',$approval)->value('rejection_reason'));
+        DB::transaction(fn()=>$cancel->releaseAll(1,1,7));
+        self::assertSame(1,DB::table('daily_voucher_approval_events')->count());
+        self::assertSame(1,DB::table('booking_edit_audits')->where('operation','cancelled_booking_cv_withdrawn')->count());
+        try{$reservation->automaticLines(1,1,'1.00');self::fail('Cancelled booking accepted');}
+        catch(\DomainException $e){self::assertSame('BOOKING_NOT_ELIGIBLE',$e->getMessage());}
+        try{$cancel->release(1,1,$first,7);self::fail('Posted commission archived');}
+        catch(\DomainException $e){self::assertSame('CV_CANCELLED_DRAFT_RECONCILIATION_REQUIRED',$e->getMessage());}
+        self::assertEquals($posted,DB::table('ledgers')->where('type','CV')->where('is_active',1)->get()->toArray());
+    }
+
     public function test_dealer_commission_multiple_payment_allocations_are_atomic():void
     {
         $booking=$this->prepare();$this->commissionSchema();$this->bankSchema();

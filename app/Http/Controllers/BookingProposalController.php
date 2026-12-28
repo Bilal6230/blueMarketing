@@ -86,7 +86,8 @@ final class BookingProposalController extends Controller
         $plots=\App\Models\Plot::where('project_id',$project)->where('is_active',1)->where('sold',0)->whereDoesntHave('holdPlots')->whereKey($proposal?->plot_id??0)->withExists('holdPlots')->get();
         $chargeRates=\App\Services\Booking\ProjectPropertyChargeRates::resolve($project,now()->toDateString());
         $facingNames=\App\Services\Booking\InventoryBookingPricing::facingNames($plots);
-        return response()->view('admin.booking.partials.proposal-editor',compact('proposal','town','buyers','plots','chargeRates','facingNames'))->header('Cache-Control','private, no-store');
+        $salesEmployees=\App\Services\Booking\SalesAttribution::options($request->user(),$project);
+        return response()->view('admin.booking.partials.proposal-editor',compact('proposal','town','buyers','plots','chargeRates','facingNames','salesEmployees'))->header('Cache-Control','private, no-store');
     }
 
     public function options(Request $request)

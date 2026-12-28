@@ -46,6 +46,17 @@ final class EmployeeDefinitionController extends Controller
         $projectId = $this->projectId();
         $definitions = EmployeeDefinition::where('project_id', $projectId)
             ->orderBy('kind')->orderBy('name')->get()->groupBy('kind');
+        // Warn on existing duplicate codes (including inactive historical rows)
+        // rather than merging/deleting records that may back payroll history.
+        $duplicateDefinitions = [];
+        foreach ($definitions as $kind => $items) {
+            foreach ($items->groupBy(fn ($item) => mb_strtolower(trim($item->name))) as $group) {
+                if ($group->count() < 2) continue;
+                foreach ($group as $item) {
+                    $duplicateDefinitions[$item->id] = $group->where('id', '!=', $item->id)->pluck('code')->values()->all();
+                }
+            }
+        }
         $definitionAudits = DB::table('employee_definition_audits as audit')
             ->join('employee_definitions as definition', function ($join): void {
                 $join->on('definition.id', '=', 'audit.employee_definition_id')
@@ -60,7 +71,7 @@ final class EmployeeDefinitionController extends Controller
                 'definition.name as definition_name', 'actor.name as actor_name',
             ]);
 
-        return view('admin.employees.definitions', compact('definitions', 'definitionAudits'))
+        return view('admin.employees.definitions', compact('definitions', 'definitionAudits', 'duplicateDefinitions'))
             ->with('title', 'Departments & Roles');
     }
 

@@ -10,6 +10,7 @@ final class FinancialAccountMapping
     public const LABELS = [
         'labour.payable' => 'Direct Labour Payable Account',
         'stock.inventory' => 'Stock Inventory Account',
+        'dealer.commission_expense' => 'Dealer Commission Expense Account',
         'dealer.commission_group' => 'Dealer Commission Account Group',
         'booking.broker' => 'Booking Broker Account Group',
         'booking.old_sale' => 'Previous Buyer Account Group',

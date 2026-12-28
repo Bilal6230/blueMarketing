@@ -14,7 +14,8 @@ final class CorrespondenceTemplateController extends Controller
  private function query(){return DB::table('correspondence_templates')->where('project_id',$this->project())->whereNull('deleted_at');}
  public function index(Request $r){
   $q=$this->query();$search=trim((string)$r->query('search',''));if($search!=='')$q->where(fn($x)=>$x->where('name','like','%'.$search.'%')->orWhere('category','like','%'.$search.'%'));
-  return response()->json($q->orderBy('name')->paginate(20,['id','name','category','language','updated_at']));
+  $page=$q->orderBy('name')->paginate(20,['id','name','category','language','updated_at']);
+  return response()->json($page->toArray()+['default_templates'=>$this->defaultStatus($this->project())]);
  }
  public function show(int $id){$row=$this->query()->where('id',$id)->first();abort_unless($row,404);$row->body_html=TemplateContent::sanitize($row->body_html);return response()->json($row);}
  private function payload(Request $r):array {
@@ -26,6 +27,31 @@ final class CorrespondenceTemplateController extends Controller
  public function store(Request $r){$project=$this->project();$id=DB::table('correspondence_templates')->insertGetId($this->payload($r)+['project_id'=>$project,'created_at'=>now()]);return response()->json(['id'=>$id],201);}
  public function update(Request $r,int $id){$q=$this->query()->where('id',$id);abort_unless($q->exists(),404);$q->update($this->payload($r));return response()->json(['id'=>$id]);}
  public function destroy(int $id){abort_unless($this->query()->where('id',$id)->update(['deleted_at'=>now(),'updated_at'=>now(),'updated_by'=>auth()->id()]),404);return response()->json(['ok'=>true]);}
- public function defaults(){ $project=$this->project();foreach(TemplateContent::defaults() as $key=>$row){DB::table('correspondence_templates')->insertOrIgnore(array_replace($row,['body_html'=>TemplateContent::sanitize($row['body_html'])])+['project_id'=>$project,'default_key'=>$key,'language'=>'ur','created_at'=>now(),'updated_at'=>now(),'updated_by'=>auth()->id()]);}return response()->json(['ok'=>true]);}
+ /** Only count starter keys that actually belong to this project's library. */
+ private function defaultStatus(int $project):array {
+  $keys=array_keys(TemplateContent::defaults());
+  $existing=DB::table('correspondence_templates')->where('project_id',$project)->whereIn('default_key',$keys)->get(['default_key','deleted_at']);
+  $active=$existing->whereNull('deleted_at')->pluck('default_key')->unique()->count();
+  $archived=$existing->whereNotNull('deleted_at')->pluck('default_key')->unique()->count();
+  return ['available'=>count($keys),'installed'=>$active,'archived'=>$archived,'missing'=>count(array_diff($keys,$existing->pluck('default_key')->all()))];
+ }
+ public function defaults(){
+  $project=$this->project();
+  $added=DB::transaction(function() use($project):int {
+   DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
+   $existing=DB::table('correspondence_templates')->where('project_id',$project)->whereNotNull('default_key')->lockForUpdate()->pluck('default_key')->all();
+   $added=0;
+   foreach(TemplateContent::defaults() as $key=>$row){
+    // Archived default keys count as already installed. Never restore or overwrite owner edits.
+    if(in_array($key,$existing,true))continue;
+    $body=TemplateContent::sanitize($row['body_html']);
+    TemplateContent::validateTags($body);
+    DB::table('correspondence_templates')->insert(array_replace($row,['body_html'=>$body])+['project_id'=>$project,'default_key'=>$key,'language'=>'ur','created_at'=>now(),'updated_at'=>now(),'updated_by'=>auth()->id()]);
+    $added++;
+   }
+   return $added;
+  });
+  return response()->json(['ok'=>true,'added'=>$added,'default_templates'=>$this->defaultStatus($project)]);
+ }
  public function preview(Request $r){$this->project();$data=$r->validate(['body_html'=>'required|string|max:250000']);try{return response()->json(['html'=>TemplateContent::preview($data['body_html'])]);}catch(\InvalidArgumentException $e){throw ValidationException::withMessages(['body_html'=>$e->getMessage()]);}}
 }

@@ -12,7 +12,13 @@ final class CrmOperationalReportController extends Controller
     {
         $project=(int)getSelectedTown();
         $actor=$request->user();
-        $data=$reports->data($actor,$project,$request->all());
+        try {
+            $data=$reports->data($actor,$project,$request->all());
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            if ($request->expectsJson()) throw $e;
+            // Never redirect a GET report validation failure to an unrelated asset/referrer.
+            abort(422,collect($e->errors())->flatten()->first()??'Invalid report filters.');
+        }
         if($request->expectsJson()) return response()->json($data)->header('Cache-Control','private, no-store');
         $record=DB::table('projects')->where('id',$project)->where('is_active',1)->whereNull('deleted_at')->firstOrFail();
         return response()->view('admin.crm.operational_reports',$data+[

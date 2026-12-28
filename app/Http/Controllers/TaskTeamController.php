@@ -26,10 +26,12 @@ final class TaskTeamController extends Controller
         $project=$this->project($request);
         $managers=User::where('project_id',$project)->where('status_id',1)->orderBy('name')->get()->filter(
             fn($user)=>!TaskTeamAccess::isAdmin($user)&&$user->can('read employee task'))->values();
-        $staff=EmployeeProfile::where('project_id',$project)->where('is_active',true)->orderBy('name')->get(['id','name','employee_code']);
+        $staff=EmployeeProfile::where('project_id',$project)->where('is_active',true)->orderBy('name')->get(['id','name','employee_code','user_id']);
+        $ownProfiles=$staff->whereNotNull('user_id')->groupBy('user_id');
         $grants=PendingUpdate::where('table_name',TaskTeamAccess::TYPE)->where('record_id',$project)->where('status','approved')->get();
-        return response()->json(['managers'=>$managers->map(fn($u)=>['id'=>$u->id,'name'=>$u->name]),
-            'employees'=>$staff,'teams'=>$grants->filter(fn($g)=>(int)($g->new_values['project_id']??0)===$project)
+        return response()->json(['managers'=>$managers->map(fn($u)=>['id'=>$u->id,'name'=>$u->name,
+                'own_profile_ids'=>$ownProfiles->get($u->id,collect())->pluck('id')->values()->all()]),
+            'employees'=>$staff->map(fn($profile)=>$profile->only(['id','name','employee_code'])),'teams'=>$grants->filter(fn($g)=>(int)($g->new_values['project_id']??0)===$project)
                 ->map(fn($g)=>['manager_id'=>$g->new_values['manager_id'],'employee_profile_ids'=>$g->new_values['employee_profile_ids']])->values()]);
     }
 
@@ -43,8 +45,14 @@ final class TaskTeamController extends Controller
         DB::transaction(function()use($project,$request,$input,$ids){
             $manager=User::where('project_id',$project)->where('status_id',1)->lockForUpdate()->findOrFail($input['manager_id']);
             abort_unless(!TaskTeamAccess::isAdmin($manager)&&$manager->can('read employee task'),422,'Select an active non-admin manager with Employee Task Read permission.');
-            if (EmployeeProfile::where('project_id',$project)->where('is_active',true)->whereIn('id',$ids)->count()!==count($ids))
-                throw ValidationException::withMessages(['employee_profile_ids'=>'Select active employees from this project only.']);
+            if ($ids) {
+                $selected=EmployeeProfile::where('project_id',$project)->where('is_active',true)->whereIn('id',$ids)
+                    ->orderBy('id')->lockForUpdate()->get(['id','user_id']);
+                if ($selected->count()!==count($ids))
+                    throw ValidationException::withMessages(['employee_profile_ids'=>'Select active employees from this project only.']);
+                if ($selected->contains(fn($profile)=>(int)$profile->user_id===(int)$manager->id))
+                    throw ValidationException::withMessages(['employee_profile_ids'=>'A manager cannot be a member of their own monitored task team.']);
+            }
             $existing=PendingUpdate::where('table_name',TaskTeamAccess::TYPE)->where('record_id',$project)->where('status','approved')
                 ->where('new_values->manager_id',(int)$manager->id)->lockForUpdate()->get();
             $old=$existing->flatMap(fn($row)=>$row->new_values['employee_profile_ids']??[])->unique()->sort()->values()->all();

@@ -120,6 +120,10 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                                             <tr>
                                                 <td>
                                                     <input type="hidden" name="detail_ids[]" value="{{ $detail->id }}">
+                                                    @if($linkedCommission ?? false)
+                                                    <input type="hidden" name="accounts[]" value="{{ $detail->account->head_accounting_id }}">
+                                                    <span>{{ $detail->account->headAccounting->name ?? 'Unavailable' }}</span>
+                                                    @else
                                                     <select name="accounts[]" class="form-control account-select fvc-tom-select"
                                                         required>
                                                         <option value="">Select Account</option>
@@ -130,8 +134,13 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                                                             </option>
                                                         @endforeach
                                                     </select>
+                                                    @endif
                                                 </td>
                                                 <td>
+                                                    @if($linkedCommission ?? false)
+                                                    <input type="hidden" name="sub_accounts[]" value="{{ $detail->account->id }}">
+                                                    <span>{{ $detail->account->subheadAccounting->name ?? 'Unavailable' }}</span>
+                                                    @else
                                                     @php
                                                         $headSubHeadAccounts = App\Models\ProjectHeadSubhead::with([
                                                             'subheadAccounting',
@@ -156,6 +165,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                                                             @endforeach
                                                         @endif
                                                     </select>
+                                                    @endif
                                                 </td>
                                                 <td>
                                                     <input type="text" name="line_description[]" class="form-control"
@@ -163,21 +173,23 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
                                                 </td>
                                                 <td>
                                                     <input type="number" name="credit[]" class="form-control"
-                                                        step="0.01" value="{{ $detail->credit }}">
+                                                        step="0.01" value="{{ $detail->credit }}" @readonly(($linkedCommission ?? false) && bccomp((string)$detail->credit,'0',2)===0)>
                                                 </td>
                                                 <td>
                                                     <input type="number" name="debit[]" class="form-control" step="0.01"
-                                                        value="{{ $detail->debit }}">
+                                                        value="{{ $detail->debit }}" @readonly(($linkedCommission ?? false) && bccomp((string)$detail->debit,'0',2)===0)>
                                                 </td>
 
                                                 
 <td>
+                                                    @unless($linkedCommission ?? false)
                                                     <button type="button" class="btn btn-success btn-sm add-row">
                                                         <i class="fas fa-plus"></i>
                                                     </button>
                                                     <button type="button" class="btn btn-danger btn-sm remove-row">
                                                         <i class="fas fa-trash"></i>
                                                     </button>
+                                                    @endunless
                                                 </td>
                                             </tr>
                                         @endforeach
@@ -231,7 +243,7 @@ html body .main-content.page-content>.content-wrapper{margin:0!important;padding
 
 @section('js')
 <script src="{{ asset('js/commission-action-feedback.js') }}?v=2"></script>
-<script src="{{ asset('js/commission-booking-selector.js') }}?v=5"></script>
+<script src="{{ asset('js/commission-booking-selector.js') }}?v=7"></script>
     <script>
         $(document).ready(function() {
             var fvcFeedback=$.financeVoucherFeedback;

@@ -25,9 +25,11 @@ final class RevisionAmendmentReportTest extends TestCase
             $t->decimal('old_total',15,2)->nullable();$t->decimal('new_total',15,2)->nullable();
             $t->integer('journal_voucher_id')->nullable();$t->timestamps();
         });
-        Schema::create('bookings',function(Blueprint $t){$t->id();$t->integer('project_id');$t->string('final_booking_number')->nullable();$t->integer('plot_id');$t->integer('customer_id');});
+        Schema::create('bookings',function(Blueprint $t){$t->id();$t->integer('project_id');$t->string('final_booking_number')->nullable();$t->integer('plot_id');$t->integer('customer_id');$t->json('buyer_snapshot')->nullable();});
         Schema::create('plots',function(Blueprint $t){$t->id();$t->integer('project_id');$t->string('name');});
         Schema::create('leads',function(Blueprint $t){$t->id();$t->integer('project_id');$t->string('first_name');$t->string('last_name');});
+        Schema::create('users',function(Blueprint $t){$t->id();$t->string('name');});
+        DB::table('users')->insert(['id'=>7,'name'=>'QA Operator']);
         DB::table('bookings')->insert(['id'=>1,'project_id'=>1,'final_booking_number'=>'BK-1','plot_id'=>1,'customer_id'=>1]);
         DB::table('plots')->insert(['id'=>1,'project_id'=>1,'name'=>'A-1']);
         DB::table('leads')->insert(['id'=>1,'project_id'=>2,'first_name'=>'Foreign','last_name'=>'Customer']);
@@ -44,5 +46,14 @@ final class RevisionAmendmentReportTest extends TestCase
         self::assertSame('Unavailable',$rows[0]['customer']);
         self::assertSame('A-1',$rows[0]['plot']);
         self::assertSame(4,DB::table('booking_edit_audits')->count());
+        self::assertSame('QA Operator',$rows[0]['actor']);
+        DB::table('bookings')->where('id',1)->update(['buyer_snapshot'=>json_encode(['buyer_name'=>'Booked Buyer'])]);
+        DB::table('booking_edit_audits')->insert(array_replace($base,['operation'=>'dealer_agreement_initial_create','old_values'=>'[]']));
+        $rows=app(RevisionAmendmentReport::class)->report(1);
+        self::assertSame('Initial agreement',$rows[0]['status']);
+        self::assertSame('Booked Buyer',$rows[0]['customer']);
+        self::assertSame('Commission',$rows[0]['category']);
+        self::assertSame('150.00',$rows[0]['after']);
+
     }
 }

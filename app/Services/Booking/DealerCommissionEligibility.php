@@ -37,10 +37,21 @@ final class DealerCommissionEligibility
             $booking=Booking::lifecycleQuery()->where('project_id',$project)->lockForUpdate()->findOrFail($agreement->booking_id);
             if($booking->lifecycle_status!=='approved'||$booking->status!=='active'||(string)$booking->cancel_status!=='0'||$booking->cancel_posted_at)
                 throw new DomainException('BOOKING_NOT_ELIGIBLE');
-            $sale=app(BookingSalesAccountingResolver::class)->resolve($booking);
+            // Transfers retain the original sale and exact ownership-period
+            // journals; checking the current buyer against the original SV
+            // falsely reports reconciliation failures after a valid transfer.
+            $history=BookingTransferRecoveryHistory::forCurrentOwner($booking);
+            $sale=app(BookingSalesAccountingResolver::class)->resolve($history['original']??$booking);
             if(!$sale->isStructurallyValid()||!$sale->amountsConsistent)throw new DomainException('SALE_RECONCILIATION_REQUIRED');
             $threshold=app(DealerCommissionPolicy::class)->frozenThreshold($booking);
-            $paid=app(BookingPaidAmountResolver::class)->resolve($booking,true);
+            $paid=app(BookingPaidAmountResolver::class)->currentPosition($booking,true);
+            if($history){
+                // Also verify the transfer's current-sale principal and exact
+                // identity before counting evidence-backed shifted receipts.
+                try{$current=BookingCurrentSale::state($booking,true);}
+                catch(\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface){throw new DomainException('SALE_RECONCILIATION_REQUIRED');}
+                $paid=$current['paid'];
+            }
             $commitments=app(DealerCommissionAttribution::class)->resolve($project,$agreement);
             $result=self::calculate((string)$agreement->agreed_amount,(string)$booking->total_price,$paid['paid_to_date'],$threshold,$commitments['approved'],$commitments['pending']);
             $ambiguous=count($commitments['unattributed_detail_ids'])>0;

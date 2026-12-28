@@ -465,7 +465,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
    @if($may_read_finance_approvals)
    <a class="bm-module-metric" href="{{ route('approvals.finance.index') }}"><strong>{{ $approval_metrics['total'] }}</strong><span>Pending Approvals</span></a>
    @endif
-   <a class="bm-module-metric" href="{{ route('report.lead.index') }}"><strong>{{ $pending_overdue_followups }}</strong><span>Pending + Overdue CRM</span></a>
+   <a class="bm-module-metric" data-pending-crm-report href="{{ route('crm.todayLeadWorkReport',['mode'=>'pending_overdue','date_range'=>$lead_period_from.' to '.$lead_period_to]) }}"><strong>{{ $pending_overdue_followups }}</strong><span>Pending + Overdue CRM</span></a>
    <a class="bm-module-metric" href="{{ route('employee-tasks.index',['status'=>'overdue']) }}"><strong>{{ $task_metrics['metrics']['overdue'] }}</strong><span>Overdue Tasks</span></a>
    <a class="bm-module-metric" href="{{ route('employee-tasks.index',['status'=>'rework']) }}"><strong>{{ $task_metrics['metrics']['rework'] }}</strong><span>Tasks Requiring Rework</span></a>
    @can('read attendance')
@@ -784,6 +784,11 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:11px}html::-webkit-scrollb
       if(!Number.isFinite(Number(result.new_leads)))throw new Error('Invalid response from server.');
       Object.entries(values).forEach(([key,node])=>{if(node&&Number.isFinite(Number(result[key]))){node.textContent=Number(result[key]).toLocaleString('en-US');node.dataset.number=result[key];}});
       label.textContent=result.from+' to '+result.to;
+      $('[data-pending-crm-report]').each(function(){
+        const $link=$(this),url=new URL($link.attr('href'),window.location.origin);
+        url.searchParams.set('date_range',result.from+' to '+result.to);
+        $link.attr('href',url.toString()).find('strong').text(Number(result.pending_overdue_followups).toLocaleString('en-US'));
+      });
     }catch(e){
       if(e.statusText!=='abort'){error.textContent=e.status===422?'Invalid date range.':(e.message||'Unable to load dashboard data.');error.hidden=false;}
     }finally{if(pending===current){form.removeAttribute('aria-busy');pending=null;}}

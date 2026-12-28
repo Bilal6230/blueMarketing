@@ -442,6 +442,8 @@ class SettingController extends Controller
             abort_unless($projectRow,404);
             $account=app(\App\Services\Finance\FinancialAccountMapping::class)->options($project)->whereKey($data['account_mapping_id'])->lockForUpdate()->first();
             if (!$account) throw \Illuminate\Validation\ValidationException::withMessages(['account_mapping_id'=>'Select an active account belonging to this project.']);
+            if($data['account_key']==='dealer.commission_expense'&&!app(\App\Services\Finance\CommissionExpenseAccount::class)->validExpense($project,(int)$account->id))
+                throw \Illuminate\Validation\ValidationException::withMessages(['account_mapping_id'=>'Select an active expense under Purchases & Direct Project Costs.']);
             $mappings=app(\App\Services\Finance\FinancialAccountMapping::class)->values($project);
             $other=collect($mappings)->except($data['account_key'])->contains(fn($id)=>(int)$id===(int)$account->id);
             if ($other) throw \Illuminate\Validation\ValidationException::withMessages(['account_mapping_id'=>'Select a distinct account for this financial purpose.']);

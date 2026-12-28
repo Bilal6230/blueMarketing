@@ -9,6 +9,7 @@ use Illuminate\Validation\ValidationException;
 
 final class DealerAgreementRevision
 {
+    public const INITIAL='dealer_agreement_initial_create';
     public const REQUEST='dealer_agreement_revision_request';
     public const APPROVE='dealer_agreement_revision_approve';
     public const REJECT='dealer_agreement_revision_reject';
@@ -35,6 +36,26 @@ final class DealerAgreementRevision
         }
         return array_values($requests);
     }
+    public function initialHistory(int $project,int $booking,int $agreement):array
+    {
+        return BookingEditAudit::where('project_id',$project)->where('booking_id',$booking)
+            ->where('operation',self::INITIAL)->orderBy('id')->get()
+            ->filter(fn($event)=>(int)($event->new_values['agreement_id']??0)===$agreement)->values()->all();
+    }
+
+    /** Record actual approved initial terms once. Never fabricate past revision events. */
+    public function recordApprovedInitial(Booking $booking,int $actor):void
+    {
+        if(!\Illuminate\Support\Facades\Schema::hasTable('booking_dealer_agreements'))return;
+        foreach(DB::table('booking_dealer_agreements')->where('booking_id',$booking->id)->get() as $agreement){
+            if($this->initialHistory((int)$booking->project_id,(int)$booking->id,(int)$agreement->id))continue;
+            BookingEditAudit::create(['booking_id'=>$booking->id,'project_id'=>$booking->project_id,'user_id'=>$actor,
+                'operation'=>self::INITIAL,'reason'=>'Initial terms confirmed with booking approval',
+                'new_values'=>['agreement_id'=>$agreement->id,'terms'=>(array)$agreement],
+                'old_total'=>$booking->total_price,'new_total'=>$booking->total_price,'delta'=>'0.00']);
+        }
+    }
+
     public function version(object $agreement,Booking $booking):string
     {
         $values=(array)$agreement;ksort($values);
@@ -109,7 +130,7 @@ final class DealerAgreementRevision
                 'agreed_amount'=>$amount,'decided_by'=>$data['decided_by'],'remarks'=>trim($data['reason'])];
             $id=DB::table('booking_dealer_agreements')->insertGetId($terms+['created_at'=>now(),'updated_at'=>now()]);
             BookingEditAudit::create(['booking_id'=>$bookingId,'project_id'=>$project,'user_id'=>$actor,
-                'operation'=>'dealer_agreement_initial_create','reason'=>trim($data['reason']),
+                'operation'=>self::INITIAL,'reason'=>trim($data['reason']),
                 'new_values'=>['agreement_id'=>$id,'terms'=>$terms],'old_total'=>$booking->total_price,
                 'new_total'=>$booking->total_price,'delta'=>'0.00']);
             app(DealerCrmActivity::class)->record($project,(int)$dealer->id,'agreement-initial:'.$id,
@@ -156,6 +177,7 @@ final class DealerAgreementRevision
             abort_unless($entry&&!$entry['decision'],409,'Revision is no longer pending.');
             $request=$entry['request'];$data=$request->new_values;
             if($action==='approve'){
+                abort_if((int)$request->user_id===$actor,403,'Another authorized administrator must approve this revision.');
                 $this->eligible($booking);
                 abort_unless(hash_equals($this->version($agreement,$booking),$data['version']),409,'Agreement or sale changed. Reject and submit a fresh revision.');
                 $commit=app(DealerCommissionAttribution::class)->resolve($project,$agreement);

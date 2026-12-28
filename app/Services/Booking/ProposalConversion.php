@@ -79,6 +79,7 @@ final class ProposalConversion
                 'address'=>$snapshot['buyer']['address']??null,'email'=>$snapshot['buyer']['email']??null,'whatsapp'=>$snapshot['buyer']['whatsapp']??null,
             ]);
             $booking->agreement_details=[
+                'sales_employee'=>$snapshot['sales_employee']??null,
                 'source_proposal'=>['id'=>$proposal->id,'number'=>$proposal->number(),'revision'=>$proposal->revision],
                 'other_charges'=>['amount'=>$other,'reason'=>$snapshot['other_charges_reason']??null],
                 'pricing_discount'=>array_replace($snapshot['discount']??[],['amount'=>$calc->discount,'gross'=>$calc->grossAmount,

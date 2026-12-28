@@ -7,6 +7,7 @@ $allowed=auth()->user()->can('update booking agreement')&&(!isset($booking)||aut
 <div class="col-md-4 form-group"><label>{{ $label }}</label><input class="form-control" name="agreement[{{ $key }}]" type="{{ $key==='token_date'?'date':'text' }}" value="{{ $details[$key]??'' }}" @disabled(!$allowed)></div>
 @endforeach
 <div class="col-md-6 form-group"><label>Received By</label><select class="form-control" name="agreement[received_by]" @disabled(!$allowed)><option value="">Select employee</option>@foreach($agreementEmployees??[] as $employee)<option value="{{ $employee->id }}" @selected(($details['received_by']??null)==$employee->id)>{{ $employee->name }}</option>@endforeach</select></div>
+<div class="col-md-6">@include('admin.booking.partials.sales-employee-field',['salesDetails'=>$details,'salesAllowed'=>$allowed])</div>
 </div></div></div></div>
 <div class="tab-pane fade" id="bm-booking-declaration" role="tabpanel" aria-labelledby="bm-tab-declaration"><div class="card"><div class="card-header"><h3 class="card-title">Buyer Declaration & Authorization</h3></div><div class="card-body"><div class="row"><div class="col-12">
 <label><input type="checkbox" name="agreement[declaration]" value="1" @checked($details['declaration']??false) @disabled(!$allowed)> Buyer confirms the entered information and attached payment schedule form part of the agreement.</label>

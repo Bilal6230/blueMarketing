@@ -196,6 +196,49 @@ final class ActivityAuditRetestTest extends TestCase
         $this->assertSame(4, DB::table('activity_audits')->count());
     }
 
+    public function test_rejected_account_and_employee_definition_attempts_are_audited_without_payloads_or_fake_impacts(): void
+    {
+        Schema::create('account_types',function(Blueprint $t): void {
+            $t->id(); $t->unsignedInteger('project_id')->nullable(); $t->boolean('status')->default(1);
+        });
+        Schema::create('head_accountings',function(Blueprint $t): void {
+            $t->id(); $t->string('name'); $t->unsignedInteger('acct_type')->nullable(); $t->boolean('is_active'); $t->timestamps();
+        });
+        DB::table('head_accountings')->insert(['id'=>1,'name'=>'Private Duplicate Account','acct_type'=>null,'is_active'=>true]);
+        $super = $this->actor('Definition Auditor', 1, 'superadmin', ['create accounting','read accounting','read activity audit']);
+        $local = $this->actor('Restricted Employee', 1, 'admin', ['read activity audit']);
+        $this->actingAs($super)->withCredentials()->withCookie('selected_action','1')
+            ->postJson(route('accounting.head_store'),['name'=>'private duplicate account','is_active'=>true,'request_secret'=>'NEVER-STORE-THIS'])
+            ->assertUnprocessable()->assertJsonValidationErrors('name');
+        $event=DB::table('activity_audits')->latest('id')->first();
+        $this->assertSame('accounting.head_store',$event->route_name);
+        $this->assertSame('REJECTED',$event->action);
+        $this->assertSame(422,(int)$event->response_status);
+        $this->assertSame('GLOBAL',$this->context($event->id)->operation);
+        $this->assertSame('1',$this->context($event->id)->record_id);
+        $this->assertDatabaseCount('head_accountings',1);
+        $this->getJson(route('activity-audit.index').'?column_values[method][]=REJECTED')->assertOk()
+            ->assertJsonPath('recordsFiltered',1)->assertJsonPath('data.0.action','REJECTED');
+        $this->actingAs($local)->withCredentials()->withCookie('selected_action','1')
+            ->postJson(route('employee-definitions.store'),['kind'=>'department','name'=>'PRIVATE-DEPARTMENT'])->assertForbidden();
+        $localEvent=DB::table('activity_audits')->latest('id')->first();
+        $this->assertSame('employee-definitions.store',$localEvent->route_name);
+        $this->assertSame('REJECTED',$localEvent->action);
+        $this->assertSame(403,(int)$localEvent->response_status);
+        $this->assertSame('CONTEXT',$this->context($localEvent->id)->operation);
+        $this->assertSame('1',$this->context($localEvent->id)->record_id);
+        $this->getJson(route('activity-audit.index'))->assertOk()->assertJsonPath('recordsTotal',1)
+            ->assertJsonPath('data.0.id',$localEvent->id);
+        $this->getJson(route('activity-audit.show',$event->id))->assertNotFound();
+        // Failed POST lookup is still not a mutation attempt.
+        $this->postJson(route('accounting.head_show'),['id'=>1])->assertForbidden();
+        $this->assertSame(2,DB::table('activity_audits')->count());
+        $this->assertSame(0,DB::table('activity_audit_impacts')->where('capture_type','<>',ActivityAuditContext::TYPE)->count());
+        foreach (['private duplicate account','NEVER-STORE-THIS','PRIVATE-DEPARTMENT'] as $value) {
+            $this->assertStringNotContainsString($value,json_encode([DB::table('activity_audits')->get(),DB::table('activity_audit_impacts')->get()]));
+        }
+    }
+
     public function test_default_selected_project_filters_counts_exports_and_details_without_cross_project_leak(): void
     {
         $super = $this->actor('Super Auditor', 1, 'superadmin', ['update setting', 'read activity audit']);
