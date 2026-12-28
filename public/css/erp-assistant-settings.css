@@ -1,0 +1,131 @@
+/* AI Integration only: reuse the ERP's blue header, rounded modal and directory styling. */
+.bm-user-modal.si-ai-mode{--ai-ink:#203851;--ai-muted:#536981;--ai-border:#ccdae8;--ai-blue:#1666c5;--ai-soft:#f4f8fd;color:var(--ai-ink)}
+.bm-user-modal.si-ai-mode .modal-dialog{width:calc(100% - 48px)!important;max-width:1280px!important;margin:24px auto!important}
+.bm-user-modal.si-ai-mode .si-unified-content{height: min(784px, calc(100dvh - 48px));max-height:calc(100dvh - 48px);min-height:0}
+.bm-user-modal.si-ai-mode .modal-header{flex:0 0 auto;padding:12px 20px}
+.bm-user-modal.si-ai-mode .modal-footer{flex:0 0 auto;padding:10px 20px}
+.bm-user-modal.si-ai-mode .si-ai-tabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:9px 20px;background:#fff;border-bottom:1px solid var(--ai-border)}
+.bm-user-modal.si-ai-mode .si-ai-tabs .btn{font-size:13px;font-weight:650;padding:6px 14px;margin:0!important;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.bm-user-modal.si-ai-mode .si-ai-tabs .btn-primary{background:#176ace;border-color:#176ace}
+.bm-user-modal.si-ai-mode .si-ai-tabs .btn-outline-primary{color:#315d8b;border-color:#b8cadf}
+#erp-assistant-config{min-width:0}
+#erp-assistant-config [hidden]{display:none!important}
+#erp-assistant-config .ai-settings-tabs{display:flex;flex:0 0 auto;align-items:stretch;gap:5px;overflow-x:auto;overscroll-behavior-x:contain;padding:0 20px;border-bottom:1px solid var(--ai-border);background:#f8fbff;scrollbar-width:thin}
+#erp-assistant-config .ai-settings-tab{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:0 0 auto;min-height:45px;padding:8px 13px;border:0;border-bottom:3px solid transparent;background:transparent;color:#52677c;font-weight:650;font-size:13px;white-space:nowrap;cursor:pointer}
+#erp-assistant-config .ai-settings-tab:hover{background:#edf4fd;color:#1e59a0}
+#erp-assistant-config .ai-settings-tab.active{border-bottom-color:#216ed0;color:#145aa9;background:#e8f2ff}
+#erp-assistant-config .ai-settings-tab:focus-visible,#erp-assistant-config .btn:focus-visible{outline:2px solid #2464c6;outline-offset:-2px}
+#erp-assistant-config .ai-settings-body{flex:1 1 0%;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;padding:16px 20px;background:#f6f9fc}
+#erp-assistant-config [data-ai-settings-panel]{min-width:0}
+#erp-assistant-config .ai-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;min-width:0;margin-bottom:12px}
+#erp-assistant-config .ai-section-heading h6{font-size:17px;font-weight:750;color:#173a64;margin:0 0 2px}
+#erp-assistant-config .ai-section-heading>div:first-child>span{font-size:12.5px;color:var(--ai-muted);line-height:1.4}
+#erp-assistant-config .ai-nowrap{white-space:nowrap;flex-shrink:0}
+#erp-assistant-config .ai-form-card{background:#fff;border:1px solid var(--ai-border);border-radius:9px;padding:13px 15px;margin-bottom:12px;min-width:0}
+#erp-assistant-config .ai-form-card h6{font-size:14px;font-weight:750;color:#274b72;margin:0 0 12px}
+#erp-assistant-config .ai-form-card .form-group{margin-bottom:9px}
+#erp-assistant-config .ai-form-card label{display:block;margin-bottom:5px}
+#erp-assistant-config .ai-form-card .form-control{height:38px!important;min-width:0}
+#erp-assistant-config textarea.form-control{height:auto!important;min-height:58px;resize:vertical}
+#erp-assistant-config .ai-help{font-size:12px;color:var(--ai-muted);line-height:1.4}
+#erp-assistant-config .ai-knowledge-card{background:#fff;border:1px solid var(--ai-border);border-radius:9px;padding:15px;margin-bottom:16px}
+#erp-assistant-config .ai-knowledge-top{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid #e0e8f1}
+#erp-assistant-config .ai-knowledge-icon{width:44px;height:44px;display:grid;place-items:center;flex:0 0 44px;border-radius:9px;background:#e9f3ff;color:#2265ac;font-size:19px}
+#erp-assistant-config .ai-knowledge-copy{flex:1;min-width:0}
+#erp-assistant-config .ai-knowledge-copy h6{margin:0 0 4px;font-size:15px;font-weight:750;color:#204773}
+#erp-assistant-config .ai-knowledge-copy>span{font-size:12.5px;color:var(--ai-muted);line-height:1.4;display:block}
+#erp-assistant-config .ai-knowledge-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:13px}
+#erp-assistant-config .ai-knowledge-domain{display:flex;align-items:center;gap:8px;border:1px solid #dbe5f0;background:#f7faff;border-radius:6px;padding:9px 10px;color:#2f4c6e;font-size:12.5px;font-weight:650;min-height:38px;min-width:0}
+#erp-assistant-config .ai-knowledge-domain i{color:#138354;font-size:11px;flex-shrink:0}
+#erp-assistant-config .ai-knowledge-domain span{overflow-wrap:anywhere}
+#erp-assistant-config .ai-guidance-heading h6{font-size:15px}
+#erp-assistant-config .ai-guidance-empty{display:flex;gap:9px;align-items:center;padding:14px;border:1px dashed #b9cadb;border-radius:8px;color:#4a6079;background:#fff;font-size:13px}
+#erp-assistant-config .ai-guidance-empty i{font-size:17px;color:#3775b8}
+#erp-assistant-config .ai-guidance-row{background:#fff;border:1px solid var(--ai-border);border-radius:8px;padding:12px 14px;margin-bottom:10px}
+#erp-assistant-config .ai-guidance-fields{display:grid;grid-template-columns:minmax(160px,1fr) minmax(0,2fr) minmax(0,1.5fr) auto;align-items:start;gap:10px}
+#erp-assistant-config .ai-guidance-field{min-width:0}
+#erp-assistant-config .ai-guidance-field>label{font-size:12px;margin-bottom:4px;display:block}
+#erp-assistant-config .ai-guidance-remove{align-self:start;margin-top:21px;white-space:nowrap}
+#erp-assistant-config .ai-report-controls{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+#erp-assistant-config .ai-report-controls label{margin:0;white-space:nowrap;font-size:12px}
+#erp-assistant-config .ai-report-controls label span{color:var(--ai-muted);font-weight:500}
+#erp-assistant-config .ai-report-controls input{width:142px;height:34px!important}
+#erp-assistant-config .ai-report-controls .btn,#erp-assistant-config .ai-section-heading>.btn{padding:6px 11px;min-height:34px}
+#erp-assistant-config .ai-usage-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px;flex:0 0 auto}
+#erp-assistant-config .ai-metric-card{min-width:0;min-height:152px;border:1px solid var(--ai-border);border-radius:9px;background:#fff;padding:12px 13px;display:flex;flex-direction:column;gap:7px}
+#erp-assistant-config .ai-metric-loading{justify-content:center;gap:13px}
+#erp-assistant-config .ai-metric-title{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:750;color:#355575}
+#erp-assistant-config .ai-metric-title i{color:#2d73be}
+#erp-assistant-config .ai-metric-main{font-size:25px;font-weight:750;color:#173a64;line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#erp-assistant-config .ai-metric-main small{font-size:12px;font-weight:600;color:var(--ai-muted);margin-left:5px}
+#erp-assistant-config .ai-metric-bottom{border-top:1px solid #e2e9f2;padding-top:6px;margin-top:auto}
+#erp-assistant-config .ai-metric-stack{display:grid;gap:3px;min-width:0;font-size:12px;font-variant-numeric:tabular-nums}
+#erp-assistant-config .ai-metric-line{display:flex;align-items:baseline;justify-content:space-between;gap:9px;min-width:0;line-height:1.35}
+#erp-assistant-config .ai-metric-line>span{color:#526981;min-width:0;overflow-wrap:anywhere}
+#erp-assistant-config .ai-metric-line>strong{font-weight:700;text-align:right;color:#293f58;white-space:nowrap}
+#erp-assistant-config .ai-metric-line.is-good>strong{color:#127347}
+#erp-assistant-config .ai-metric-line.is-bad>strong{color:#b13838}
+#erp-assistant-config .ai-metric-line.is-warn>strong{color:#9a5d08}
+#erp-assistant-config .ai-usage-message{grid-column:1/-1;padding:14px;border:1px solid var(--ai-border);border-radius:8px;background:#fff;color:var(--ai-muted);font-size:13px}
+#erp-assistant-config [data-ai-settings-panel="usage"]:not([hidden]),#erp-assistant-config [data-ai-settings-panel="audit"]:not([hidden]){display:flex;flex-direction:column;min-height:100%;gap:0}
+#erp-assistant-config [data-ai-settings-panel="usage"]>.ai-help,#erp-assistant-config [data-ai-settings-panel="audit"]>.ai-help{margin-top:8px;flex:0 0 auto}
+#erp-assistant-config .ai-report-card{flex:1 0 auto;display:flex;flex-direction:column;min-width:0;min-height:180px;border:1px solid #bfcfe1;border-top:3px solid #2563eb;border-radius:9px;background:#fff;overflow:hidden}
+#erp-assistant-config .ai-report-title{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;padding:10px 12px;font-size:13px;color:#294e72;flex:0 0 auto}
+#erp-assistant-config .ai-report-title span{font-size:12px;color:var(--ai-muted)}
+#erp-assistant-config .ai-report-scroll{flex:1 1 auto;min-height:100px;max-height:300px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+#erp-assistant-config .ai-report-table{width:100%;min-width:980px;table-layout:auto;border-collapse:separate;border-spacing:0;border:0;font-size:13px;color:#253c56;font-variant-numeric:tabular-nums}
+#erp-assistant-config .ai-report-table thead th{position:sticky;top:0;z-index:1;background:#eaf2fa;color:#253f60;font-size:12px;font-weight:750;white-space:nowrap;border-top:1px solid #bfcfe1;border-bottom:2px solid #2563eb;padding:10px 12px;vertical-align:middle}
+#erp-assistant-config .ai-report-table tbody td{border-color:#d2e0ed;padding:10px 12px;vertical-align:middle;font-size:13px;min-width:70px}
+#erp-assistant-config .ai-report-table tbody tr:nth-child(even){background:#edf2f8}
+#erp-assistant-config .ai-report-table tbody tr:hover{background:#e5effb}
+#erp-assistant-config .ai-report-table td:first-child{min-width:125px;max-width:220px;overflow-wrap:anywhere;font-weight:700}
+#erp-assistant-config .ai-report-table .ai-metric-stack{min-width:92px}
+#erp-assistant-config .ai-audit-table .ai-action-cell{min-width:245px}
+#erp-assistant-config .ai-audit-table .ai-date-cell{white-space:nowrap;min-width:106px}
+#erp-assistant-config .ai-date-time{display:block;font-size:11px;color:#526981}
+#erp-assistant-config .ai-last-action{display:block;font-size:11px;font-weight:650;color:#295582;margin-bottom:6px;overflow-wrap:anywhere;max-width:240px}
+#erp-assistant-config .ai-status-badge{display:inline-flex;gap:5px;align-items:center;border:1px solid #c4d1e0;border-radius:100px;padding:4px 8px;font-weight:700;font-size:11px;color:#465e78;background:#edf2f8;white-space:nowrap;text-transform:capitalize}
+#erp-assistant-config .ai-status-active{color:#176441;background:#e9f8ee;border-color:#abd9bb}
+#erp-assistant-config .ai-empty-row td{padding:25px 12px!important;text-align:center;font-weight:500!important;color:#536981;max-width:none!important}
+#erp-assistant-config .ai-empty-row i{display:block;font-size:19px;color:#6a88aa;margin-bottom:7px}
+#erp-assistant-config .ai-report-footer{border-top:1px solid var(--ai-border);padding:7px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;flex:0 0 auto;font-size:12px;color:#435d78}
+#erp-assistant-config .ai-pager-buttons,#erp-assistant-config .ai-editor-actions{display:flex;justify-content:flex-end;align-items:center;gap:6px}
+#erp-assistant-config .ai-pager-buttons .btn{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;font-size:12px;white-space:nowrap}
+#erp-assistant-config .ai-limit-button{margin-top:7px;white-space:nowrap;padding:5px 9px;font-size:12px;display:inline-flex;align-items:center;gap:5px}
+#erp-assistant-config .ai-user-limit-editor{flex:0 0 auto}
+@media (min-width:1000px) and (min-height:780px){
+ #erp-assistant-config [data-ai-settings-panel="usage"]:not([hidden]),#erp-assistant-config [data-ai-settings-panel="audit"]:not([hidden]){height:100%}
+ #erp-assistant-config .ai-report-card{flex:1 1 0%;min-height:185px}
+ #erp-assistant-config .ai-report-scroll{flex:1 1 0%;max-height:none;min-height:70px}
+}
+@media (max-width:999px){
+ #erp-assistant-config .ai-usage-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #erp-assistant-config .ai-knowledge-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #erp-assistant-config .ai-guidance-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:767px){
+ .bm-user-modal.si-ai-mode .modal-dialog{width:calc(100% - 16px)!important;margin:8px auto!important;max-width:none!important}
+ .bm-user-modal.si-ai-mode .si-unified-content{height:calc(100dvh - 16px);max-height:calc(100dvh - 16px)}
+ .bm-user-modal.si-ai-mode .modal-header,.bm-user-modal.si-ai-mode .modal-footer{padding:10px 12px}
+ .bm-user-modal.si-ai-mode .si-ai-tabs{padding:8px 12px}
+ #erp-assistant-config .ai-settings-tabs{padding:0 8px;gap:0}
+ #erp-assistant-config .ai-settings-tab{padding:7px 10px;min-height:42px;font-size:12px}
+ #erp-assistant-config .ai-settings-body{padding:12px}
+ #erp-assistant-config .ai-section-heading{gap:9px}
+ #erp-assistant-config .ai-section-heading h6{font-size:15px}
+ #erp-assistant-config .ai-knowledge-card{padding:12px}
+ #erp-assistant-config .ai-knowledge-top{flex-wrap:wrap}
+ #erp-assistant-config .ai-knowledge-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #erp-assistant-config .ai-guidance-fields{grid-template-columns:1fr}
+ #erp-assistant-config .ai-guidance-remove{margin:0;justify-self:start}
+ #erp-assistant-config .ai-report-controls{width:100%}
+ #erp-assistant-config .ai-report-controls label{width:100%}
+ #erp-assistant-config .ai-report-title span{width:100%}
+ #erp-assistant-config .ai-usage-metrics{gap:7px}
+ #erp-assistant-config .ai-metric-card{padding:9px}
+ #erp-assistant-config .ai-metric-line{gap:4px}
+ #erp-assistant-config .ai-metric-main{font-size:21px}
+}
+@media (max-width:380px){
+ #erp-assistant-config .ai-usage-metrics,#erp-assistant-config .ai-knowledge-grid{grid-template-columns:1fr}
+}

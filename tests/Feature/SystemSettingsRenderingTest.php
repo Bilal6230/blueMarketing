@@ -118,6 +118,12 @@ final class SystemSettingsRenderingTest extends TestCase
             ->assertSee('Built-in ERP knowledge')
             ->assertSee('No manual setup or upload is required.')
             ->assertSee('Optional company-specific guidance')
+            ->assertSee('class="ai-knowledge-grid"', false)
+            ->assertSee('class="ai-settings-tabs"', false)
+            ->assertSee('class="ai-usage-metrics"', false)
+            ->assertSee('Est. cost (USD)')
+            ->assertSee('ai-report-table ai-audit-table')
+            ->assertSee('erp-assistant-settings.css')
             ->assertSee(asset($custom), false)
             ->assertDontSee('Default loading image');
 

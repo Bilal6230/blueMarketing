@@ -12,7 +12,7 @@ $(function(){
  const $header=$('<div class="modal-header">').appendTo($content);
  const $title=$('<h5 class="modal-title" id="si-modal-title">').appendTo($header);
  $header.append($('<button type="button" class="close" data-dismiss="modal" aria-label="Close">').text('×'));
- const $aiTabs=$('<div class="nav nav-pills border-bottom px-3 py-2 si-ai-tabs" role="group" aria-label="AI configuration section" hidden>').appendTo($content);
+ const $aiTabs=$('<div class="si-ai-tabs" role="group" aria-label="AI configuration section" hidden>').appendTo($content);
  let assistantDisplayName=$('#service-integrations').attr('data-assistant-name')||'Robin';
  const $robinTab=$('<button type="button" class="btn btn-sm mr-2" data-ai-config-section="robin"></button>').text(assistantDisplayName+' Assistant').appendTo($aiTabs);
  const $crmTab=$('<button type="button" class="btn btn-sm" data-ai-config-section="crm">CRM Monitoring</button>').appendTo($aiTabs);
@@ -82,7 +82,7 @@ $(function(){
  function open(key,aiSection){
   if(busy||assistantBusy||loading||refreshRequired||(!writable&&key!=='ai'))return;
   if(!key||!states[key])return;editing=key;
-  const state=states[editing];$editor.empty();$title.text(editing==='ai'?'AI Integration':(state.revision?'Edit ':'Add ')+titles[editing]);
+  const state=states[editing];$modal.toggleClass('si-ai-mode',editing==='ai');$editor.empty();$title.text(editing==='ai'?'AI Integration':(state.revision?'Edit ':'Add ')+titles[editing]);
   $aiTabs.prop('hidden',editing!=='ai');$form.prop('hidden',false);$robinForm.prop('hidden',true);
   const $row=$('<div class="row">').appendTo($editor);
   Object.entries(fields[editing]).forEach(([name,meta])=>{
@@ -153,7 +153,7 @@ $(function(){
   }).finally(()=>{busy=false;$save.prop('disabled',false);if(!editing)load();});
  });
  $modal.on('hide.bs.modal',function(e){if((busy&&editing)||assistantBusy)e.preventDefault();});
- $modal.on('hidden.bs.modal',()=>{$editor.empty();$robinForm.prop('hidden',true);$robinForm.find('[name=api_key]').val('');assistantLoaded=false;editing=null;});
+ $modal.on('hidden.bs.modal',()=>{$modal.removeClass('si-ai-mode');$editor.empty();$robinForm.prop('hidden',true);$robinForm.find('[name=api_key]').val('');assistantLoaded=false;editing=null;});
  function failure(form,x,message){
   if(x.status===429){
    const seconds=Number(x.getResponseHeader('Retry-After'));

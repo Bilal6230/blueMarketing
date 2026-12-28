@@ -1,4 +1,5 @@
 @push('style')
+<link rel="stylesheet" href="{{ asset('css/erp-assistant-settings.css') }}?v=1">
 <style>
 .si-unified-content{min-height:0}
 .si-unified-content .si-config-form{display:flex;flex-direction:column;min-height:0;flex:1 1 auto;overflow:hidden;margin:0}
