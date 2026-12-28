@@ -42,6 +42,7 @@
                 <div class="col-6 col-md-3 col-xl mb-2"><div class="small-box bg-light mb-0 attendance-widget"><div class="inner"><h4>{{ (int) ($counts[$key] ?? 0) }}</h4><p>{{ $label }}</p></div></div></div>
             @endforeach
         </div>
+        <div class="small text-muted mb-1">Reviewed days will remain unchanged during bulk refresh; use the individual review and Refresh punches option for an explicitly reviewed correction.</div>
         @if ($unreviewed > 0)<div class="small text-warning mb-2"><i class="fas fa-exclamation-triangle"></i> {{ $unreviewed }} day(s) need review before payroll.</div>@endif
         <div class="card bm-card bm-employee-list"><div class="card-header"><strong>Attendance snapshots</strong></div><div class="card-body table-responsive attendance-snapshot-list">
             <table class="table bm-table table-bordered table-striped"><thead><tr><th>Date <button type="button" class="fvd-column-trigger btn btn-sm" data-review-filter="date" aria-label="Filter Date"><i class="fas fa-caret-down"></i></button></th><th>Employee <button type="button" class="fvd-column-trigger btn btn-sm" data-review-filter="employee_choices" aria-label="Filter Employee"><i class="fas fa-caret-down"></i></button></th><th>Department / Designation</th><th>Punch in</th><th>Punch out</th><th>Source events</th><th>Status <button type="button" class="fvd-column-trigger btn btn-sm" data-review-filter="status_choices" aria-label="Filter Status"><i class="fas fa-caret-down"></i></button></th><th>Review</th></tr></thead><tbody>
@@ -65,7 +66,7 @@
                                     @endforeach
                                 </select>
                                 <input class="form-control form-control-sm mr-1" name="reason" maxlength="500" placeholder="Review reason" required>
-                                <button class="btn btn-sm btn-outline-primary">Save</button>
+                                <label class="small text-muted mr-2"><input type="checkbox" name="refresh_machine" value="1"> Refresh punches</label><button class="btn btn-sm btn-outline-primary">Save</button>
                             </form>
                         @else — @endif
                     </td>

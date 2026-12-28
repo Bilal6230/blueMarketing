@@ -146,6 +146,7 @@ class EmployeeTaskController extends Controller
             abort_unless($this->mayManage($task),403);
             abort_if(\App\Support\Crm\TaskEnforcement::finalized($task)||$task->timer_started_at,409,'Finalized or running tasks cannot be edited.');
             abort_unless(TaskTeamAccess::staff(auth()->user(),(int)$task->project_id)->whereKey($data['employee_profile_id'])->exists(),403,'Selected employee is outside your assigned task team.');
+            \App\Services\Attendance\TaskFineEvidence::capture($task,(int)auth()->id());
             $task->update($data);
             return $task;
         },3);
@@ -261,6 +262,8 @@ class EmployeeTaskController extends Controller
             $task=EmployeeTask::where('project_id',$this->project())->lockForUpdate()->findOrFail($employeeTask->id);
             abort_unless($this->mayManage($task),403);
             abort_if(\App\Support\Crm\TaskEnforcement::finalized($task)||$task->timer_started_at||!empty($task->execution_history),409,'Task execution history must be retained.');
+            \App\Services\Attendance\TaskFineEvidence::capture($task,(int)auth()->id());
+            if($task->isDirty('execution_history'))$task->save();
             $task->delete();
         },3);
         $this->syncTask($employeeTask);

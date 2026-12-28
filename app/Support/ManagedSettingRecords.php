@@ -7,8 +7,8 @@ use App\Models\Setting;
 /** Typed project records are never exposed by generic global settings CRUD. */
 final class ManagedSettingRecords
 {
-    public const TYPES = ['crm_operational_target', 'notice_fine_types'];
-    private const PREFIXES = ['crm.operational.target.', 'correspondence.notice-fine-types.'];
+    public const TYPES = ['crm_operational_target', 'notice_fine_types', 'project_payroll_policy'];
+    private const PREFIXES = ['crm.operational.target.', 'correspondence.notice-fine-types.', 'employee.payroll.policy.'];
 
     public static function exclude($query)
     {

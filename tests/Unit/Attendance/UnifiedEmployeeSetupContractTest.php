@@ -60,7 +60,8 @@ final class UnifiedEmployeeSetupContractTest extends TestCase
             self::assertStringContainsString('name="'.$field.'"', $view);
         }
         self::assertStringContainsString("'allowances'=>\$previous?->allowances ?? []", $staff);
-        self::assertStringContainsString("'late_fine_policy'=>\$previous?->late_fine_policy ?? []", $staff);
+        self::assertStringContainsString("\$latePolicy=\$previous?->late_fine_policy??[]", $staff);
+        self::assertStringContainsString("'late_fine_policy'=>\$latePolicy", $staff);
         self::assertStringContainsString("'other_adjustments'=>\$previous?->other_adjustments ?? []", $staff);
         self::assertStringContainsString("EmployeeEmploymentRevision::create(", $staff);
     }

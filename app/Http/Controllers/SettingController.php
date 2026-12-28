@@ -444,6 +444,9 @@ class SettingController extends Controller
             if (!$account) throw \Illuminate\Validation\ValidationException::withMessages(['account_mapping_id'=>'Select an active account belonging to this project.']);
             if($data['account_key']==='dealer.commission_expense'&&!app(\App\Services\Finance\CommissionExpenseAccount::class)->validExpense($project,(int)$account->id))
                 throw \Illuminate\Validation\ValidationException::withMessages(['account_mapping_id'=>'Select an active expense under Purchases & Direct Project Costs.']);
+            if(in_array($data['account_key'],\App\Services\Finance\PayrollSalaryJournal::ROLES,true)
+                && !\App\Services\Finance\PayrollSalaryJournal::validAccount($project,$data['account_key'],(int)$account->id))
+                throw \Illuminate\Validation\ValidationException::withMessages(['account_mapping_id'=>'Select a project account classified for this salary purpose, not a cash or bank account.']);
             $mappings=app(\App\Services\Finance\FinancialAccountMapping::class)->values($project);
             $other=collect($mappings)->except($data['account_key'])->contains(fn($id)=>(int)$id===(int)$account->id);
             if ($other) throw \Illuminate\Validation\ValidationException::withMessages(['account_mapping_id'=>'Select a distinct account for this financial purpose.']);

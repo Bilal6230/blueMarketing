@@ -19,6 +19,7 @@ final class DraftAdvanceProtection
 
     public static function journal(int $project,int $id): void
     {
+        \App\Services\Finance\PayrollSalaryJournal::assertMutable($project,$id);
         if(TransferSettlementStore::available() && (TransferSettlementStore::find($project,$id) || TransferSettlementStore::forAdjustment($project,$id)))
             throw new \DomainException('File transfer settlement and adjustment journals are protected.');
         if (!Schema::hasTable('journal_vouchers') || !Schema::hasColumn('journal_vouchers','reference')) return;

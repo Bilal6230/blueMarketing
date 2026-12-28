@@ -102,7 +102,9 @@ body:has(.bm-staff-content) .main-content.page-content,body .bm-staff-content{mi
       <div class="form-group col-md-3"><label>Short Leave (min)</label><input name="short_leave_minutes" class="form-control" type="number" min="0" max="1440"></div>
       <div class="form-group col-md-3"><label>Short Leave Rule</label><select name="short_leave_method" class="form-control"><option value="">Manual Review</option><option value="none">No Deduction</option><option value="fixed">Fixed</option></select></div>
       <div class="form-group col-md-3"><label>Short Leave Deduction</label><input name="short_leave_deduction" class="form-control" type="number" min="0" step="0.01" value="0"></div>
-      <div class="form-group col-md-3"><label>Early Departure Rule</label><select name="early_departure_method" class="form-control"><option value="">Manual Review</option><option value="fixed">Fixed</option><option value="per_minute">Per Minute</option></select></div>
+      <div class="form-group col-md-3"><label>Late Fine Rule</label><select name="late_fine_mode" class="form-control"><option value="keep">Keep existing rule</option><option value="inherit">Use project default</option><option value="none">No fine</option><option value="fixed">Fixed per day</option><option value="per_minute">Per minute</option></select><small id="staff-late-rule" class="text-muted"></small></div>
+      <div class="form-group col-md-3"><label>Late Fine Amount</label><input name="late_fine_amount" class="form-control" type="number" min="0" max="99999999.99" step=".01" value="0"></div>
+      <div class="form-group col-md-3"><label>Early Departure Rule</label><select name="early_departure_method" class="form-control"><option value="">Use project default</option><option value="none">No deduction</option><option value="fixed">Fixed</option><option value="per_minute">Per Minute</option></select></div>
       <div class="form-group col-md-3"><label>Early Departure Deduction</label><input name="early_departure_deduction" class="form-control" type="number" min="0" step="0.01" value="0"></div>
       <div class="form-group col-md-3"><label>Overtime Rule</label><select name="overtime_method" class="form-control"><option value="">Manual Review</option><option value="fixed">Fixed</option><option value="hourly">Hourly</option><option value="multiplier">Multiplier</option></select></div>
       <div class="form-group col-md-3"><label>Overtime Rate / Amount</label><input name="overtime_rate" class="form-control" type="number" min="0" step="0.01" value="0"></div>
@@ -167,8 +169,12 @@ $(function(){
     $('#staff-code').val(item?item.employee_code:'Generated on Save');
     $form.find('[name=is_active]').val(!item||item.is_active?'1':'0');
     $('#staff-terms-toggle').prop('checked',!item);
+    $form.find('[name=late_fine_mode]').val(item?'keep':'inherit');
+    $('#staff-late-rule').text('');
     if(item && item.latest_revision){
         var rev=item.latest_revision;
+        var late=rev.late_fine_policy||{};
+        $('#staff-late-rule').text(late.method?'Current: '+late.method.replace(/_/g,' '):'Current: project default');
         ['basic_salary','payment_method','salary_status','salary_proration_method',
             'duty_start','duty_end','break_minutes','daily_hours','working_days_per_week',
             'grace_minutes','absence_deduction','leave_deduction','half_day_after_minutes',

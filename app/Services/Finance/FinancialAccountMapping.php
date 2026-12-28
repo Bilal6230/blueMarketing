@@ -8,6 +8,9 @@ use Illuminate\Support\Facades\Schema;
 final class FinancialAccountMapping
 {
     public const LABELS = [
+        'payroll.salary_expense' => 'Employee Salary Expense Account',
+        'payroll.salary_payable' => 'Employee Salary Payable Account',
+        'payroll.deduction_credit' => 'Employee Salary Deduction Credit Account',
         'labour.payable' => 'Direct Labour Payable Account',
         'stock.inventory' => 'Stock Inventory Account',
         'dealer.commission_expense' => 'Dealer Commission Expense Account',

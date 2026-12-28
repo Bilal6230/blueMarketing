@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\EmployeeAttendanceRecord;
 use App\Models\EmployeeProfile;
 use App\Models\Punch;
+use App\Services\Attendance\LeaveRequests;
+use App\Services\Attendance\ProjectPayrollPolicy;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -91,12 +93,16 @@ final class EmployeeAttendanceSnapshotController extends Controller
         $batchId = (string) Str::uuid();
         $created = DB::transaction(function () use ($projectId, $profiles, $punchesByProfileDay, $legacyPunchesByUserDay, $start, $end, $batchId): int {
             DB::table('projects')->where('id', $projectId)->lockForUpdate()->firstOrFail();
+            if(Schema::hasTable('employee_payroll_runs')&&DB::table('employee_payroll_runs')->where('project_id',$projectId)
+                ->where('payroll_month',$start->format('Y-m'))->where('status','approved')->exists())
+                abort(409,'Attendance in an approved payroll month is locked.');
             $profileIds = $profiles->modelKeys();
             $existing = EmployeeAttendanceRecord::where('project_id', $projectId)->whereIn('employee_profile_id', $profileIds)
                 ->whereBetween('work_date', [$start->toDateString(), $end->toDateString()])
                 ->get(['employee_profile_id', 'work_date'])
-                ->mapWithKeys(fn ($row) => [(int) $row->employee_profile_id.'|'.(string) $row->work_date => true])->all();
+                ->mapWithKeys(fn ($row) => [(int) $row->employee_profile_id.'|'.$row->work_date->toDateString() => true])->all();
 
+            $approvedLeave=LeaveRequests::overlaps($projectId,$start->toDateString(),$end->toDateString());
             $snapshotAt = now()->startOfSecond();
             $rows = [];
             foreach ($profiles as $profile) {
@@ -116,6 +122,9 @@ final class EmployeeAttendanceSnapshotController extends Controller
                     $offDays = $revision->weekly_off_days ?? [];
                     $isWeeklyOff = in_array($day->dayOfWeekIso - 1, array_map('intval', $offDays), true);
                     $status = $events->isNotEmpty() ? 'present' : ($isWeeklyOff ? 'weekly_off' : 'unreviewed');
+                    $leave=$status==='unreviewed' && $workDate<now()->toDateString()
+                        ? LeaveRequests::approvedOn($approvedLeave,(int)$profile->id,$workDate,'full_day') : null;
+                    if($leave)$status='leave';
                     $timestamps = $events->pluck('punch_in')->filter()->map(fn ($value) => CarbonImmutable::parse($value));
                     $punchIn = $timestamps->isNotEmpty() ? $timestamps->min()->toDateTimeString() : null;
                     $punchOuts = $events->pluck('punch_out')->filter()->map(fn ($value) => CarbonImmutable::parse($value));
@@ -126,9 +135,11 @@ final class EmployeeAttendanceSnapshotController extends Controller
                         'source_punch_ids' => json_encode($events->pluck('id')->map(fn ($id) => (int) $id)->values(), JSON_THROW_ON_ERROR),
                         'source_snapshot' => json_encode([
                             'kind' => 'punches_monthly_snapshot', 'employment_revision_id' => $revision->id,
-                            'captured_at' => $snapshotAt->toIso8601String(),
+                            'captured_at' => $snapshotAt->toIso8601String(), 'leave_request_id'=>$leave?->id,
                         ], JSON_THROW_ON_ERROR),
                         'snapshot_by' => auth()->id(), 'created_at' => $snapshotAt, 'updated_at' => $snapshotAt,
+                        'reviewed_by'=>$leave?->approved_by,'reviewed_at'=>$leave?->updated_at,
+                        'review_reason'=>$leave?'Approved leave request #'.$leave->id:null,
                     ];
                     $existing[$key] = true;
                 }
@@ -175,6 +186,9 @@ final class EmployeeAttendanceSnapshotController extends Controller
 
         $updated = DB::transaction(function () use ($projectId, $start, $end, $request): int {
             DB::table('projects')->where('id', $projectId)->lockForUpdate()->firstOrFail();
+            if(Schema::hasTable('employee_payroll_runs')&&DB::table('employee_payroll_runs')->where('project_id',$projectId)
+                ->where('payroll_month',$start->format('Y-m'))->where('status','approved')->exists())
+                abort(409,'Attendance in an approved payroll month is locked.');
 
             $records = EmployeeAttendanceRecord::query()
                 ->where('project_id', $projectId)
@@ -258,10 +272,29 @@ final class EmployeeAttendanceSnapshotController extends Controller
         $data = $request->validate([
             'status' => ['required', Rule::in(self::REVIEW_STATUSES)],
             'reason' => ['required', 'string', 'max:500'],
+            'refresh_machine'=>['sometimes','boolean'],
         ]);
         DB::transaction(function () use ($projectId, $recordId, $data): void {
+            DB::table('projects')->where('id',$projectId)->lockForUpdate()->firstOrFail();
             $record = EmployeeAttendanceRecord::where('project_id', $projectId)->lockForUpdate()->findOrFail($recordId);
-            $old = ['status' => $record->status, 'reviewed_by' => $record->reviewed_by, 'reviewed_at' => $record->reviewed_at?->toIso8601String()];
+            $date=$record->work_date->toDateString();
+            if(Schema::hasTable('employee_payroll_runs')&&DB::table('employee_payroll_runs')->where('project_id',$projectId)
+                ->where('payroll_month',substr($date,0,7))->where('status','approved')->exists())
+                abort(409,'Attendance in an approved payroll month is locked.');
+            $policy=ProjectPayrollPolicy::effective(ProjectPayrollPolicy::versions($projectId),$date);
+            if($policy && $data['status']==='leave'){
+                abort_unless(LeaveRequests::approvedOn(LeaveRequests::overlaps($projectId,$date,$date),(int)$record->employee_profile_id,$date,'full_day'),422,'Approve the employee’s full-day leave request first.');
+            }
+            $old = ['status' => $record->status, 'reviewed_by' => $record->reviewed_by, 'reviewed_at' => $record->reviewed_at?->toIso8601String(),
+                'punch_in'=>$record->punch_in?->toDateTimeString(),'punch_out'=>$record->punch_out?->toDateTimeString(),'source_punch_ids'=>$record->source_punch_ids??[]];
+            $events=Punch::where('project_id',$projectId)->whereDate('punch_in',$date)->where(fn($q)=>$q->where('employee_profile_id',$record->employee_profile_id)
+                ->when($record->user_id,fn($q)=>$q->orWhere(fn($q)=>$q->whereNull('employee_profile_id')->where('user_id',$record->user_id))))->orderBy('punch_in')->get();
+            if($events->isNotEmpty()&&in_array($data['status'],['absent','leave'],true))abort(422,'Machine punches exist for this day. Review as present or partial attendance instead.');
+            if(!empty($data['refresh_machine'])&&$events->isNotEmpty()){
+                $record->punch_in=$events->pluck('punch_in')->filter()->map(fn($time)=>CarbonImmutable::parse($time))->min()?->toDateTimeString();
+                $record->punch_out=$events->pluck('punch_out')->filter()->map(fn($time)=>CarbonImmutable::parse($time))->max()?->toDateTimeString();
+                $record->source_punch_ids=$events->pluck('id')->map(fn($id)=>(int)$id)->unique()->sort()->values()->all();
+            }
             $record->status = $data['status'];
             $record->reviewed_by = auth()->id();
             $record->reviewed_at = now();
@@ -270,7 +303,7 @@ final class EmployeeAttendanceSnapshotController extends Controller
             DB::table('employee_attendance_audits')->insert([
                 'project_id' => $projectId, 'employee_attendance_record_id' => $record->id, 'action' => 'status_reviewed',
                 'old_values' => json_encode($old, JSON_THROW_ON_ERROR),
-                'new_values' => json_encode(['status' => $record->status, 'reviewed_by' => $record->reviewed_by, 'reviewed_at' => $record->reviewed_at->toIso8601String()], JSON_THROW_ON_ERROR),
+                'new_values' => json_encode(['status' => $record->status, 'reviewed_by' => $record->reviewed_by, 'reviewed_at' => $record->reviewed_at->toIso8601String(), 'punch_in'=>$record->punch_in?->toDateTimeString(),'punch_out'=>$record->punch_out?->toDateTimeString(),'source_punch_ids'=>$record->source_punch_ids??[]], JSON_THROW_ON_ERROR),
                 'reason' => $data['reason'], 'actor_id' => auth()->id(), 'created_at' => now(),
             ]);
         }, 3);

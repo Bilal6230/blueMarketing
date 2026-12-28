@@ -194,7 +194,7 @@ final class RecordActivityAudit
             || preg_match('/^accounting\.(?:head|subhead|group|category)_(?:store|update|destroy|assign_head|merge_apply)$/', $route)
             || in_array($route, ['staff.save','correspondence.templates.defaults','employee-attendance.prepare',
                 'employee-attendance.refresh-unreviewed','employee-attendance.review','employee-payroll.snapshot',
-                'employee-payroll.payment.link'], true)) {
+                'employee-payroll.payment.link','employee-payroll.rework','employee-payroll.project-policy.save','employee-leave.store','employee-leave.decide'], true)) {
             return true;
         }
         if (str_starts_with($route, 'setting.') || str_starts_with($route, 'finance.voucher-settings.')

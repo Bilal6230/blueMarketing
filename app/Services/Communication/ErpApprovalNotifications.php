@@ -66,14 +66,23 @@ final class ErpApprovalNotifications
             return ['label'=>'Booking proposal','status'=>$event->new_status,'owner'=>(int)$proposal->created_by,'read'=>'read booking proposal',
                 'review'=>'accept booking proposal','request'=>$event->action==='issue','route'=>'booking.proposals.index','module'=>'booking'];
         }
+        if ($kind==='leave') {
+            if (!Schema::hasTable('pending_updates') || !in_array($event,['pending','approved','rejected'],true)) return null;
+            $row=\App\Services\Attendance\LeaveRequests::query($project)->whereKey($id)->first();
+            if (!$row || !\App\Services\Attendance\LeaveRequests::source($row,$project) || $row->status!==$event) return null;
+            return ['label'=>'Employee leave request','status'=>$event==='pending'?'submitted':$event,
+                'owner'=>(int)$row->submitted_by,'read'=>'read attendance','review'=>'update attendance','independent'=>true,
+                'request'=>$event==='pending','route'=>'employee-leave.index','module'=>'attendance'];
+        }
         if ($kind==='payroll') {
             $event=DB::table('employee_payroll_run_audits')->where('project_id',$project)->where('id',$id)->first();
             if (!$event || !in_array($event->action,['snapshot_created','approved'],true)) return null;
             $run=DB::table('employee_payroll_runs')->where('project_id',$project)->where('id',$event->payroll_run_id)->first();
             if (!$run) return null;
-            return ['label'=>'Payroll snapshot','status'=>$event->action==='snapshot_created'?'submitted':'approved',
+            if($event->action==='snapshot_created'&&isset($run->status)&&$run->status!=='pending_approval')return null;
+            return ['label'=>'Salary sheet','status'=>$event->action==='snapshot_created'?'submitted':'approved',
                 'owner'=>(int)$run->created_by,'read'=>'read payroll','review'=>'approve payroll',
-                'request'=>$event->action==='snapshot_created','route'=>'employee-payroll.preview','module'=>'payroll'];
+                'request'=>$event->action==='snapshot_created','route'=>'employee-payroll.preview','module'=>'payroll','payroll_run'=>$run];
         }
         return null;
     }
@@ -85,6 +94,10 @@ final class ErpApprovalNotifications
 
     public static function recipient(User $user,int $project,array $source): bool
     {
+        if ($source['request'] && isset($source['payroll_run']->payroll_month)) {
+            return self::canRead($user,$project,$source)
+                && \App\Services\Attendance\PayrollSheet::canApprove($user,$project,$source['payroll_run']);
+        }
         if (isset($source['legacy_module'])) return $source['request']
             ? LegacyFinanceApprovalAccess::reviewer($user,$project,$source['legacy_module'])
             : LegacyFinanceApprovalAccess::resultReader($user,$project,$source['legacy_module'],$source['owner']);

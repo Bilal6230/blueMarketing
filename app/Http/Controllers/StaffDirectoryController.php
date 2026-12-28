@@ -65,7 +65,7 @@ final class StaffDirectoryController extends Controller
                 'duty_start','duty_end','break_minutes','daily_hours','working_days_per_week','weekly_off_days',
                 'grace_minutes','absence_deduction','leave_deduction','half_day_after_minutes','half_day_deduction',
                 'short_leave_minutes','short_leave_method','short_leave_deduction',
-                'early_departure_method','early_departure_deduction','overtime_method','overtime_rate',
+                'late_fine_policy','early_departure_method','early_departure_deduction','overtime_method','overtime_rate',
             ]),
         ])->values();
         if (request()->expectsJson() && request()->boolean('directory_rows')) {
@@ -145,7 +145,9 @@ final class StaffDirectoryController extends Controller
             'short_leave_minutes' => ['nullable','integer','between:0,1440'],
             'short_leave_method' => ['nullable',Rule::in(['none','fixed'])],
             'short_leave_deduction' => ['nullable','numeric','min:0'],
-            'early_departure_method' => ['nullable',Rule::in(['fixed','per_minute'])],
+            'late_fine_mode'=>['nullable',Rule::in(['keep','inherit','none','fixed','per_minute'])],
+            'late_fine_amount'=>['nullable','required_if:late_fine_mode,fixed,per_minute','regex:/^\d{1,8}(?:\.\d{1,2})?$/D'],
+            'early_departure_method' => ['nullable',Rule::in(['none','fixed','per_minute'])],
             'early_departure_deduction' => ['nullable','numeric','min:0'],
             'overtime_method' => ['nullable',Rule::in(['fixed','hourly','multiplier'])],
             'overtime_rate' => ['nullable','numeric','min:0'],
@@ -194,6 +196,15 @@ final class StaffDirectoryController extends Controller
                     ]);
                 }
                 $previous = $person->revisions()->first();
+                $latePolicy=$previous?->late_fine_policy??[];
+                $lateMode=$data['late_fine_mode']??'keep';
+                if($lateMode==='inherit')$latePolicy=[];
+                elseif($lateMode==='none')$latePolicy=['method'=>'none'];
+                elseif(in_array($lateMode,['fixed','per_minute'],true)){
+                    $amount=$data['late_fine_amount']??'0';
+                    if((float)$amount<=0)throw ValidationException::withMessages(['late_fine_amount'=>'Enter a positive late fine or select No fine.']);
+                    $latePolicy=['method'=>$lateMode,'amount'=>(string)$amount];
+                }
                 EmployeeEmploymentRevision::create([
                     'project_id'=>$projectId,
                     'employee_profile_id'=>$person->id,
@@ -205,7 +216,7 @@ final class StaffDirectoryController extends Controller
                     // Preserve configured advanced policies not exposed by the simplified
                     // editor; do not reset historical fine rules/allowances on revision.
                     'allowances'=>$previous?->allowances ?? [],
-                    'late_fine_policy'=>$previous?->late_fine_policy ?? [],
+                    'late_fine_policy'=>$latePolicy,
                     'other_adjustments'=>$previous?->other_adjustments ?? [],
                     'duty_start'=>$data['duty_start'] ?? null,
                     'duty_end'=>$data['duty_end'] ?? null,

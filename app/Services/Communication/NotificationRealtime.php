@@ -210,11 +210,11 @@ final class NotificationRealtime
 
     public function erpChanged(int $project,string $permission): void
     {
-        if ($this->configuration()===null || !in_array($permission,['read booking','read booking proposal','read dealer agreement revision','read payroll','finance directory approve'],true)) return;
+        if ($this->configuration()===null || !in_array($permission,['read booking','read booking proposal','read dealer agreement revision','read payroll','read attendance','finance directory approve'],true)) return;
         $topic=match($permission){
             'read booking'=>'booking','read booking proposal'=>'proposal',
             'read dealer agreement revision'=>'dealer','read payroll'=>'payroll',
-            'finance directory approve'=>'finance',
+            'finance directory approve'=>'finance','read attendance'=>'attendance',
         };
         $publish=function() use ($project,$permission,$topic): void {
             try {

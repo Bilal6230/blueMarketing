@@ -39,7 +39,7 @@
         @can('finance '.$actionModule.' edit')
             {{-- SV uses the same typed journal source editor, with pending-approval
                  and posted-source lifecycle checks enforced server-side. --}}
-            @if($voucher->type !== 'SV' && !($approvalPending ?? false) && (!($approvalTracked ?? false) || (\App\Services\Finance\FinanceWorkflowAccess::normalErpMode() && !($canResubmit ?? false))))
+            @if(!($payrollLocked ?? false) && $voucher->type !== 'SV' && !($approvalPending ?? false) && (!($approvalTracked ?? false) || (\App\Services\Finance\FinanceWorkflowAccess::normalErpMode() && !($canResubmit ?? false))))
             <a href="{{ route($voucherRoutePrefix.'.edit', $voucher->id) }}" class="btn btn-sm btn-warning">
                 <i class="fas fa-edit"></i> Edit
             </a>
@@ -47,14 +47,14 @@
         @endcan
 
         @can('finance '.$actionModule.' delete')
-            @if($voucher->type !== 'SV' && !($approvalPending ?? false) && (!($approvalTracked ?? false) || (\App\Services\Finance\FinanceWorkflowAccess::normalErpMode() && !($canResubmit ?? false))))
+            @if(!($payrollLocked ?? false) && $voucher->type !== 'SV' && !($approvalPending ?? false) && (!($approvalTracked ?? false) || (\App\Services\Finance\FinanceWorkflowAccess::normalErpMode() && !($canResubmit ?? false))))
             <button class="btn btn-sm btn-danger delete-btn" data-id="{{ $voucher->id }}">
                 <i class="fas fa-undo"></i> {{ $voucher->type === 'SV' ? 'Delete' : 'Reverse' }}
             </button>
             @endif
         @endcan
 
-        @if(($canResubmit ?? false) && $voucherRoutePrefix === 'journal.voucher' && !\App\Services\Finance\FinanceWorkflowAccess::selected())
+        @if(!($payrollLocked ?? false) && ($canResubmit ?? false) && $voucherRoutePrefix === 'journal.voucher' && !\App\Services\Finance\FinanceWorkflowAccess::selected())
             @can('finance jv resubmit')
                 <a href="{{ route('journal.voucher.edit', $voucher->id) }}?resubmit=1" class="btn btn-sm btn-outline-warning jv-resubmit" title="Revise rejected voucher and resubmit for approval">
                     <i class="fas fa-redo"></i> Revise

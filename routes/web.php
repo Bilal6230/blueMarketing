@@ -286,6 +286,12 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middl
     Route::post('employee-profiles', fn () => redirect()->route('staff.index')
         ->with('warning', 'Employee profiles are now managed through Staff & Employees.'))
         ->middleware(['permission:create employee|update employee'])->name('employee-profiles.store');
+    Route::get('employee-leave', [App\Http\Controllers\EmployeeLeaveController::class, 'index'])
+        ->middleware('permission:read attendance')->name('employee-leave.index');
+    Route::post('employee-leave', [App\Http\Controllers\EmployeeLeaveController::class, 'store'])
+        ->middleware(['permission:read attendance','throttle:20,1'])->name('employee-leave.store');
+    Route::post('employee-leave/{leaveId}/decision', [App\Http\Controllers\EmployeeLeaveController::class, 'decide'])
+        ->middleware(['permission:read attendance','permission:update attendance','throttle:20,1'])->name('employee-leave.decide');
     Route::get('employee-attendance', [App\Http\Controllers\EmployeeAttendanceSnapshotController::class, 'index'])
         ->middleware('permission:read attendance')->name('employee-attendance.index');
     Route::post('employee-attendance/prepare', [App\Http\Controllers\EmployeeAttendanceSnapshotController::class, 'prepare'])
@@ -296,6 +302,10 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middl
         ->middleware('permission:update attendance')->name('employee-attendance.review');
     Route::get('employee-payroll/preview', [App\Http\Controllers\EmployeePayrollPreviewController::class, 'index'])
         ->middleware('permission:read payroll')->name('employee-payroll.preview');
+    Route::post('employee-payroll/project-policy', [App\Http\Controllers\ProjectPayrollPolicyController::class, 'save'])
+        ->middleware(['permission:read payroll','permission:read setting','permission:update setting','throttle:20,1'])->name('employee-payroll.project-policy.save');
+    Route::post('employee-payroll/snapshots/{runId}/rework', [App\Http\Controllers\EmployeePayrollPreviewController::class, 'rework'])
+        ->middleware(['permission:read payroll','permission:create payroll'])->name('employee-payroll.rework');
     Route::post('employee-payroll/snapshots', [App\Http\Controllers\EmployeePayrollPreviewController::class, 'snapshot'])
         ->middleware('permission:create payroll')->name('employee-payroll.snapshot');
     Route::post('employee-payroll/snapshots/{runId}/approve', [App\Http\Controllers\EmployeePayrollPreviewController::class, 'approve'])

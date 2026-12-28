@@ -4,6 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\EmployeeAttendanceRecord;
 use App\Models\EmployeeProfile;
+use App\Services\Attendance\PayrollSheet;
+use App\Services\Attendance\ProjectPayrollPolicy;
+use App\Services\Attendance\LeaveRequests;
+use App\Services\Attendance\TaskFineEvidence;
+use App\Models\User;
+use App\Services\Finance\PayrollSalaryJournal;
+use Illuminate\Support\Collection;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,11 +25,7 @@ final class EmployeePayrollPreviewController extends Controller
             && Schema::hasTable('employee_attendance_records'), 409,
             'Employee setup and attendance migrations are required before payroll preview.');
 
-        $projectId = (int) getSelectedTown();
-        abort_unless($projectId > 0, 400, 'Select a project first.');
-        if (!$request->user()->hasRole('superadmin')) {
-            abort_unless((int) $request->user()->project_id === $projectId, 403);
-        }
+        $projectId = $this->project($request);
 
         $data = $request->validate([
             'month' => ['nullable', 'date_format:Y-m'],
@@ -35,37 +38,23 @@ final class EmployeePayrollPreviewController extends Controller
 
         $employeeOptions = EmployeeProfile::with('user:id,name')->where('project_id', $projectId)
             ->orderBy('employee_code')->get();
-        $profiles = EmployeeProfile::with(['user:id,name', 'department:id,name', 'designation:id,name', 'revisions'])
-            ->where('project_id', $projectId)
-            ->when(!empty($data['employee_id']), fn ($query) => $query->whereKey((int) $data['employee_id']))
-            ->orderBy('employee_code')->get();
-
-        $profileIds = $profiles->modelKeys();
-        $attendance = $profileIds
-            ? EmployeeAttendanceRecord::where('project_id', $projectId)->whereIn('employee_profile_id', $profileIds)
-                ->whereBetween('work_date', [$start->toDateString(), $end->toDateString()])
-                ->get()->groupBy('employee_profile_id')
-            : collect();
-
-        $rows = $profiles->map(fn (EmployeeProfile $profile) => $this->previewEmployee(
-            $profile, $attendance->get($profile->id, collect()), $start, $end
-        ));
+        $rows = $this->previewRows($projectId,$start,$end,$data['employee_id']??null);
 
         if ($request->query('export') === 'csv') {
             $csvRows = $rows->map(fn ($row) => [
                 $projectId, $month, $row['employee'], $row['code'], $row['department'], $row['designation'],
                 $this->money($row['basic']), $this->money($row['allowances']), $this->money($row['other_additions']),
                 $this->money($row['attendance_deductions']), $this->money($row['late_fine']),
-                $this->money($row['early_departure_deduction']), $this->money($row['overtime_addition']),
+                $this->money($row['early_departure_deduction']), $this->money($row['task_fine']??0), $this->money($row['overtime_addition']),
                 $this->money($row['other_deductions']), $this->money($row['gross']), $this->money($row['net']),
                 json_encode($row['counts'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
                 $row['ready'] ? 'Ready for review' : 'Review required', implode('; ', $row['flags']),
             ]);
             return response()->streamDownload(function () use ($csvRows): void {
                 $stream = fopen('php://output', 'wb');
-                fputcsv($stream, ['Project ID', 'Month', 'Employee', 'Employee code', 'Department', 'Designation', 'Basic', 'Allowances', 'Other additions', 'Attendance deductions', 'Late fines', 'Early-departure deduction', 'Overtime addition', 'Other deductions', 'Gross preview', 'Net preview', 'Attendance counts', 'Readiness', 'Review flags']);
+                fputcsv($stream, ['Project ID', 'Month', 'Employee', 'Employee code', 'Department', 'Designation', 'Basic', 'Allowances', 'Other additions', 'Attendance deductions', 'Late fines', 'Early-departure deduction', 'Task fines', 'Overtime addition', 'Other deductions', 'Gross preview', 'Net preview', 'Attendance counts', 'Readiness', 'Review flags']);
                 foreach ($csvRows as $values) {
-                    foreach ([2, 3, 4, 5, 16, 17, 18] as $column) $values[$column] = $this->safeCsvText($values[$column]);
+                    foreach ([2, 3, 4, 5, 17, 18, 19] as $column) $values[$column] = $this->safeCsvText($values[$column]);
                     fputcsv($stream, $values);
                 }
                 fclose($stream);
@@ -77,6 +66,8 @@ final class EmployeePayrollPreviewController extends Controller
             'employees' => $employeeOptions->map(fn ($profile) => ['id' => $profile->id, 'name' => $profile->displayName()]),
             'rows' => $rows, 'totals' => $this->sumRows($rows),
             'canCreateSnapshot' => $request->user()->can('create payroll'),
+            'canManageProjectPolicy'=>ProjectPayrollPolicyController::canManage($request->user(),$projectId),
+            'projectPolicies'=>ProjectPayrollPolicy::versions($projectId),
             'canApprovePayroll' => $request->user()->can('approve payroll'),
             'runs' => Schema::hasTable('employee_payroll_runs')
                 ? DB::table('employee_payroll_runs')->where('project_id', $projectId)->where('payroll_month', $month)->orderByDesc('run_number')->get()
@@ -84,102 +75,122 @@ final class EmployeePayrollPreviewController extends Controller
         ]);
     }
 
-    public function snapshot(Request $request)
+    private function previewRows(int $projectId,CarbonImmutable $start,CarbonImmutable $end,?int $employeeId=null):Collection
     {
-        abort_unless($request->user()->can('create payroll'), 403);
-        abort_unless(Schema::hasTable('employee_payroll_runs') && Schema::hasTable('employee_payroll_run_items')
-            && Schema::hasTable('employee_payroll_run_audits'), 409, 'Payroll snapshot migration is required.');
-        abort_if($request->filled('employee_id'), 422, 'Select all employees to create a consolidated payroll snapshot.');
-        $preview = $this->index($request);
-        abort_unless($preview instanceof \Illuminate\Contracts\View\View, 422, 'Payroll preview is unavailable.');
-        $data = $preview->getData();
-        $rows = $data['rows'];
-        abort_if($rows->isEmpty(), 422, 'No employee payroll rows are available to snapshot.');
-        abort_if($rows->contains(fn ($row) => !$row['ready']), 422, 'Resolve every payroll review flag before creating a snapshot.');
-        $projectId = (int) $data['projectId'];
-        $month = (string) $data['month'];
-        abort_if($month >= now()->format('Y-m'), 422, 'Payroll snapshots can only be created for a completed month.');
-        $snapshotAt = now();
-        $created = DB::transaction(function () use ($projectId, $month, $rows, $snapshotAt): int {
-            DB::table('projects')->where('id', $projectId)->lockForUpdate()->firstOrFail();
-            $next = ((int) DB::table('employee_payroll_runs')->where('project_id', $projectId)->where('payroll_month', $month)->max('run_number')) + 1;
-            $payload = $rows->map(fn ($row) => $this->snapshotPayload($row))->values()->all();
-            usort($payload, fn ($a, $b) => (int) $a['employee_profile_id'] <=> (int) $b['employee_profile_id']);
-            $canonical = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-            $runId = DB::table('employee_payroll_runs')->insertGetId([
-                'project_id' => $projectId, 'payroll_month' => $month, 'run_number' => $next,
-                'status' => 'pending_approval', 'employee_count' => count($payload),
-                'gross_total' => $this->money((int) $rows->sum('gross')),
-                'net_total' => $this->money((int) $rows->sum('net')),
-                'snapshot_hash' => hash('sha256', $canonical), 'created_by' => auth()->id(),
-                'created_at' => $snapshotAt, 'updated_at' => $snapshotAt,
-            ]);
-            foreach ($payload as $item) {
-                $itemJson = json_encode($item, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-                DB::table('employee_payroll_run_items')->insert([
-                    'project_id' => $projectId, 'payroll_run_id' => $runId,
-                    'employee_profile_id' => $item['employee_profile_id'],
-                    'gross_amount' => $this->money($item['gross']), 'net_amount' => $this->money($item['net']),
-                    'snapshot_data' => $itemJson, 'source_hash' => hash('sha256', $itemJson), 'created_at' => $snapshotAt,
-                ]);
-            }
-            $auditId=DB::table('employee_payroll_run_audits')->insertGetId([
-                'project_id' => $projectId, 'payroll_run_id' => $runId, 'action' => 'snapshot_created',
-                'details' => json_encode(['month' => $month, 'run_number' => $next, 'snapshot_hash' => hash('sha256', $canonical)], JSON_THROW_ON_ERROR),
-                'actor_id' => auth()->id(), 'created_at' => $snapshotAt,
-            ]);
-            app(\App\Services\Communication\ErpApprovalNotifications::class)->recorded('payroll',$projectId,(int)$auditId);
-            return $runId;
-        }, 3);
+        $policies=ProjectPayrollPolicy::versions($projectId);
+        $leave=LeaveRequests::overlaps($projectId,$start->toDateString(),$end->toDateString());
+        $taskEvidence=TaskFineEvidence::month($projectId,$start,$end,$policies);
+        $knownProfiles=EmployeeProfile::where('project_id',$projectId)->whereIn('id',$taskEvidence->pluck('profile_id')->filter()->unique())->pluck('id')->map(fn($id)=>(int)$id)->all();
+        $taskEvidence=$taskEvidence->map(fn($e)=>in_array($e['profile_id'],$knownProfiles,true)?$e:array_replace($e,['profile_id'=>null]));
+        $profiles = EmployeeProfile::with(['user:id,name', 'department:id,name', 'designation:id,name', 'revisions'])
+            ->where('project_id', $projectId)
+            ->when($employeeId, fn ($query) => $query->whereKey($employeeId))
+            ->orderBy('employee_code')->get();
 
-        return redirect()->route('employee-payroll.preview', ['month' => $month])
-            ->with('success', 'Immutable payroll snapshot #'.$created.' created for approval. No voucher or payment was posted.');
+        $rawPunches=Schema::hasTable('punches')?\App\Models\Punch::where('project_id',$projectId)
+            ->whereBetween('punch_in',[$start->startOfDay()->toDateTimeString(),$end->endOfDay()->toDateTimeString()])
+            ->orderBy('id')->get(['id','employee_profile_id','user_id','punch_in','punch_out']):collect();
+        $rawByProfile=$rawPunches->whereNotNull('employee_profile_id')->groupBy('employee_profile_id');
+        $rawByUser=$rawPunches->whereNull('employee_profile_id')->whereNotNull('user_id')->groupBy('user_id');
+        $profileIds = $profiles->modelKeys();
+        $attendance = $profileIds
+            ? EmployeeAttendanceRecord::where('project_id', $projectId)->whereIn('employee_profile_id', $profileIds)
+                ->whereBetween('work_date', [$start->toDateString(), $end->toDateString()])
+                ->orderBy('work_date')->orderBy('id')->get()->groupBy('employee_profile_id')
+            : collect();
+
+        return $profiles->map(fn (EmployeeProfile $profile) => $this->previewEmployee(
+            $profile, $attendance->get($profile->id, collect()), $start, $end, $policies, $leave, $taskEvidence,
+            $rawByProfile->get($profile->id,collect())->concat($profile->user_id?$rawByUser->get($profile->user_id,collect()):collect())
+        ));
+
     }
 
-    public function approve(Request $request, int $runId)
+    private function project(Request $request):int
     {
-        abort_unless($request->user()->can('approve payroll'), 403);
-        abort_unless(Schema::hasTable('employee_payroll_runs') && Schema::hasTable('employee_payroll_run_audits'), 409,
-            'Payroll snapshot migration is required.');
-        $projectId = (int) getSelectedTown();
-        abort_unless($projectId > 0, 400, 'Select a project first.');
-        if (!$request->user()->hasRole('superadmin')) abort_unless((int) $request->user()->project_id === $projectId, 403);
+        $actor=$request->user();$project=(int)getSelectedTown();
+        abort_unless($actor && (int)$actor->status_id===1 && $actor->deleted_at===null
+            && $project>0 && ($actor->hasRole('superadmin')||(int)$actor->project_id===$project)
+            && DB::table('projects')->where('id',$project)->where('is_active',1)->exists(),403);
+        return $project;
+    }
 
-        DB::transaction(function () use ($projectId, $runId): void {
-            DB::table('projects')->where('id', $projectId)->lockForUpdate()->firstOrFail();
-            $run = DB::table('employee_payroll_runs')->where('project_id', $projectId)->where('id', $runId)->lockForUpdate()->firstOrFail();
-            abort_unless($run->status === 'pending_approval', 409, 'Only a pending payroll snapshot can be approved.');
-            $alreadyApproved = DB::table('employee_payroll_runs')->where('project_id', $projectId)
-                ->where('payroll_month', $run->payroll_month)->where('status', 'approved')->exists();
-            abort_if($alreadyApproved, 409, 'An approved payroll run already exists for this project and month.');
-            $items = DB::table('employee_payroll_run_items')->where('project_id', $projectId)->where('payroll_run_id', $runId)->get();
-            abort_if($items->count() !== (int) $run->employee_count || $items->isEmpty(), 409, 'Payroll snapshot integrity check failed.');
-            $canonicalItems = [];
-            $grossTotal = 0;
-            $netTotal = 0;
-            foreach ($items as $item) {
-                abort_unless(hash_equals((string) $item->source_hash, hash('sha256', (string) $item->snapshot_data)), 409, 'Payroll snapshot integrity check failed.');
-                $canonicalItems[] = json_decode((string) $item->snapshot_data, true, 512, JSON_THROW_ON_ERROR);
-                $grossTotal += $this->cents($item->gross_amount);
-                $netTotal += $this->cents($item->net_amount);
+    public function snapshot(Request $request)
+    {
+        abort_unless($request->user()->can('read payroll')&&$request->user()->can('create payroll'),403);
+        abort_unless(Schema::hasTable('employee_payroll_runs')&&Schema::hasTable('employee_payroll_run_items')
+            &&Schema::hasTable('employee_payroll_run_audits'),409,'Payroll snapshot migration is required.');
+        abort_if($request->filled('employee_id'),422,'Select all employees to create a consolidated salary sheet.');
+        $project=$this->project($request);
+        $data=$request->validate(['month'=>'required|date_format:Y-m','replace_run_id'=>'nullable|integer|min:1',
+            'expected_snapshot'=>'required_with:replace_run_id|nullable|string|size:64','reason'=>'required_with:replace_run_id|nullable|string|max:500']);
+        $month=$data['month'];abort_if($month>=now()->format('Y-m'),422,'Only completed months can be prepared.');
+        $actor=(int)$request->user()->id;
+        $runId=DB::transaction(function()use($project,$data,$month,$actor){
+            DB::table('projects')->where('id',$project)->lockForUpdate()->firstOrFail();
+            $current=PayrollSheet::active($project,$month);
+            $previous=null;
+            if(!empty($data['replace_run_id'])){
+                $previous=PayrollSheet::reviewable($project,(int)$data['replace_run_id'],$data['expected_snapshot']);
+                abort_unless($previous->payroll_month===$month,422,'The selected sheet is not in this month.');
+                PayrollSheet::verify($previous);
+            }else{
+                abort_if($current,409,'A salary sheet already exists. Open the latest version to review or rebuild.');
             }
-            abort_unless($grossTotal === $this->cents($run->gross_total) && $netTotal === $this->cents($run->net_total), 409, 'Payroll snapshot integrity check failed.');
-            usort($canonicalItems, fn ($a, $b) => (int) $a['employee_profile_id'] <=> (int) $b['employee_profile_id']);
-            $canonical = json_encode($canonicalItems, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-            abort_unless(hash_equals((string) $run->snapshot_hash, hash('sha256', $canonical)), 409, 'Payroll snapshot integrity check failed.');
-            $now = now();
-            DB::table('employee_payroll_runs')->where('id', $runId)->where('project_id', $projectId)->update([
-                'status' => 'approved', 'approved_by' => auth()->id(), 'approved_at' => $now, 'updated_at' => $now,
-            ]);
-            $auditId=DB::table('employee_payroll_run_audits')->insertGetId([
-                'project_id' => $projectId, 'payroll_run_id' => $runId, 'action' => 'approved',
-                'details' => json_encode(['snapshot_hash' => $run->snapshot_hash, 'employee_count' => $run->employee_count], JSON_THROW_ON_ERROR),
-                'actor_id' => auth()->id(), 'created_at' => $now,
-            ]);
-            app(\App\Services\Communication\ErpApprovalNotifications::class)->recorded('payroll',$projectId,(int)$auditId);
-        }, 3);
+            $start=CarbonImmutable::createFromFormat('!Y-m-d',$month.'-01');
+            $rows=$this->previewRows($project,$start,$start->endOfMonth());
+            return PayrollSheet::persist($project,$month,$rows,$actor,$previous?'rebuild':'manual',$previous,
+                $previous?['reason'=>$data['reason']]:[]);
+        },3);
+        return redirect()->route(!empty($data['replace_run_id'])?'employee-payroll.run':'employee-payroll.preview',
+            !empty($data['replace_run_id'])?['runId'=>$runId]:['month'=>$month])
+            ->with('success','Salary sheet prepared for review. No accounting or payment has been posted.');
+    }
 
-        return back()->with('success', 'Payroll snapshot approved and locked. No voucher or payment was posted.');
+    /** Schedule only a candidate; no payment or approval is ever executed. */
+    public function prepareAutomatic(int $project,CarbonImmutable $monthStart):bool
+    {
+        if($monthStart->format('Y-m')!==CarbonImmutable::today()->subMonthNoOverflow()->format('Y-m'))return false;
+        return DB::transaction(function()use($project,$monthStart){
+            if(!DB::table('projects')->where('id',$project)->where('is_active',1)->whereNull('deleted_at')->lockForUpdate()->first())return false;
+            $policies=ProjectPayrollPolicy::versions($project);
+            $current=ProjectPayrollPolicy::effective($policies,now()->toDateString());
+            $closed=ProjectPayrollPolicy::effective($policies,$monthStart->endOfMonth()->toDateString());
+            if(!($current['auto_prepare']??false)||!($closed['auto_prepare']??false))return false;
+            $actor=User::find($current['actor_id']);
+            if(!ProjectPayrollPolicyController::canManage($actor,$project)||!$actor->can('create payroll'))return false;
+            if(PayrollSheet::active($project,$monthStart->format('Y-m')))return false;
+            $rows=$this->previewRows($project,$monthStart,$monthStart->endOfMonth());
+            if($rows->isEmpty())return false;
+            PayrollSheet::persist($project,$monthStart->format('Y-m'),$rows,(int)$actor->id,'automatic');
+            return true;
+        },3);
+    }
+
+    public function rework(Request $request,int $runId)
+    {
+        abort_unless($request->user()->can('read payroll')&&$request->user()->can('create payroll'),403);
+        $project=$this->project($request);
+        $rules=['employee_profile_id'=>'required|integer|min:1','expected_snapshot'=>'required|string|size:64','reason'=>'required|string|max:500'];
+        foreach(PayrollSheet::DEDUCTIONS as $key=>$label)$rules[$key]=['required','regex:/^\d{1,12}(?:\.\d{1,2})?$/D'];
+        $data=$request->validate($rules);
+        $id=PayrollSheet::rework($project,$runId,(int)$data['employee_profile_id'],$data['expected_snapshot'],$data,$data['reason'],(int)$request->user()->id);
+        return redirect()->route('employee-payroll.run',$id)->with('success','Deduction review saved as a new salary sheet version.');
+    }
+
+    public function approve(Request $request,int $runId)
+    {
+        $project=$this->project($request);
+        $data=$request->validate(['expected_snapshot'=>'required|string|size:64']);
+        try{
+            $journal=PayrollSheet::approve($project,$runId,$data['expected_snapshot'],$request->user(),function(string $month)use($project){
+                $start=CarbonImmutable::createFromFormat('!Y-m-d',$month.'-01');
+                return $this->previewRows($project,$start,$start->endOfMonth());
+            });
+        }catch(\DomainException $e){
+            throw \Illuminate\Validation\ValidationException::withMessages(['salary_sheet'=>$e->getMessage()]);
+        }
+        return redirect()->route('employee-payroll.run',$runId)->with('success','Salary sheet approved. Salary JV #'.$journal.' posted; no cash or bank payment created.');
     }
 
     public function showRun(Request $request, int $runId)
@@ -187,9 +198,7 @@ final class EmployeePayrollPreviewController extends Controller
         abort_unless($request->user()->can('read payroll'), 403);
         abort_unless(Schema::hasTable('employee_payroll_runs') && Schema::hasTable('employee_payroll_run_items'), 409,
             'Payroll snapshot migration is required.');
-        $projectId = (int) getSelectedTown();
-        abort_unless($projectId > 0, 400, 'Select a project first.');
-        if (!$request->user()->hasRole('superadmin')) abort_unless((int) $request->user()->project_id === $projectId, 403);
+        $projectId = $this->project($request);
 
         $run = DB::table('employee_payroll_runs')->where('project_id', $projectId)->where('id', $runId)->first();
         abort_unless($run, 404);
@@ -220,12 +229,18 @@ final class EmployeePayrollPreviewController extends Controller
                 ->where('payroll_run_id', $runId)->orderBy('id')->get()->groupBy('payroll_run_item_id')
             : collect();
 
+        $reviewActors=User::withTrashed()->whereIn('id',$items->map(fn($item)=>$item->data['deduction_review']['actor_id']??null)->filter()->unique())->pluck('name','id');
         return view('admin.employees.payroll-run', [
             'title' => 'Payroll Run #'.$run->run_number, 'projectId' => $projectId, 'run' => $run,
             'items' => $filtered, 'employees' => $items->map(fn ($item) => [
                 'id' => $item->employee_profile_id, 'name' => ($item->data['employee'] ?? '').' ('.($item->data['code'] ?? '').')',
             ])->values(), 'departments' => $departments, 'designations' => $designations,
-            'filters' => $filters, 'paymentLinks' => $paymentLinks,
+            'filters' => $filters, 'paymentLinks' => $paymentLinks,'reviewActors'=>$reviewActors,
+            'canRework' => $request->user()->can('create payroll') && $run->status==='pending_approval'
+                && !(DB::table('employee_payroll_runs')->where('project_id',$projectId)->where('payroll_month',$run->payroll_month)->where('run_number','>',$run->run_number)->whereIn('status',['pending_approval','approved'])->exists()),
+            'canApproveSheet' => $run->status==='pending_approval' && PayrollSheet::canApprove($request->user(),$projectId,$run)
+                && $items->every(fn($item)=>($item->data['ready']??false)&&isset($item->data['base_calculation_hash'])),
+            'journalId' => PayrollSalaryJournal::linkedId($projectId,$runId),
             'canLinkPayment' => $request->user()->can('approve payroll')
                 && $run->status === 'approved' && Schema::hasTable('employee_payroll_payment_links'),
         ]);
@@ -234,9 +249,7 @@ final class EmployeePayrollPreviewController extends Controller
     public function linkPayment(Request $request, int $runId)
     {
         abort_unless($request->user()->can('approve payroll'), 403);
-        $projectId = (int) getSelectedTown();
-        abort_unless($projectId > 0, 400, 'Select a project first.');
-        if (!$request->user()->hasRole('superadmin')) abort_unless((int) $request->user()->project_id === $projectId, 403);
+        $projectId = $this->project($request);
         $data = $request->validate([
             'payroll_run_item_id' => ['required', 'integer', 'min:1'],
             'customer_ledger_id' => ['required', 'integer', 'min:1'],
@@ -256,7 +269,7 @@ final class EmployeePayrollPreviewController extends Controller
         return $row;
     }
 
-    private function previewEmployee(EmployeeProfile $profile, $records, CarbonImmutable $start, CarbonImmutable $end): array
+    private function previewEmployee(EmployeeProfile $profile, $records, CarbonImmutable $start, CarbonImmutable $end,Collection $policies,Collection $leave,Collection $taskEvidence,Collection $rawPunches): array
     {
         $revisions = $profile->revisions->sortBy('effective_from')->values();
         $revisionAt = static fn (CarbonImmutable $date) => $revisions->last(
@@ -271,8 +284,10 @@ final class EmployeePayrollPreviewController extends Controller
         if ($profile->joining_date && $profile->joining_date->gt($end)) $flags[] = 'Employee joining date is after this payroll period.';
 
         $byDate = $records->keyBy(fn ($record) => $record->work_date->toDateString());
+        $rawByDate=$rawPunches->groupBy(fn($punch)=>CarbonImmutable::parse($punch->punch_in)->toDateString());
         $counts = array_fill_keys(['present', 'absent', 'leave', 'half_day', 'short_leave', 'holiday', 'weekly_off', 'unreviewed', 'late'], 0);
         $lateFineByRevision = [];
+        $fineCaps=[];$policyIds=[];$leaveIds=[];
         $absenceDeduction = 0;
         $leaveDeduction = 0;
         $halfDayDeduction = 0;
@@ -288,13 +303,36 @@ final class EmployeePayrollPreviewController extends Controller
             if (!$dayRevision) { $flags[] = 'Employment terms are missing for part of this month.'; continue; }
             if ($dayRevision->salary_status !== 'active') $flags[] = 'Salary was on hold during this month.';
             if ($dayRevision->salary_status !== 'active') $flags[] = 'Salary was on hold during this month.';
+            $policy=ProjectPayrollPolicy::effective($policies,$date);
+            if($policy)$policyIds[$policy['id']]=$policy['id'];
+            $approvedLeave=LeaveRequests::approvedOn($leave,(int)$profile->id,$date,'full_day');
+            if($approvedLeave)$leaveIds[$approvedLeave->id]=(int)$approvedLeave->id;
+            $pendingLeave=$leave->contains(fn($r)=>$r->status==='pending'&&(int)$r->new_values['profile_id']===(int)$profile->id&&$r->new_values['from']<=$date&&$r->new_values['to']>=$date);
+            if($pendingLeave)$flags[]='A leave request is pending approval for this month.';
             $record = $byDate->get($date);
             if (!$record) {
                 $offDays = array_map('intval', $dayRevision->weekly_off_days ?? []);
                 if (!in_array($day->dayOfWeekIso - 1, $offDays, true)) $flags[] = 'Attendance snapshot is missing for a scheduled workday.';
                 continue;
             }
+            $events=$rawByDate->get($date,collect());
+            if($events->isNotEmpty()){
+                $ids=$events->pluck('id')->map(fn($id)=>(int)$id)->unique()->sort()->values()->all();
+                $in=$events->pluck('punch_in')->filter()->map(fn($t)=>CarbonImmutable::parse($t))->min()?->toDateTimeString();
+                $out=$events->pluck('punch_out')->filter()->map(fn($t)=>CarbonImmutable::parse($t))->max()?->toDateTimeString();
+                if($ids!==collect($record->source_punch_ids??[])->map(fn($id)=>(int)$id)->unique()->sort()->values()->all()
+                    ||$in!==$record->punch_in?->toDateTimeString()||$out!==$record->punch_out?->toDateTimeString()){
+                    $flags[]='Machine punches changed after attendance review. Re-review the day with Refresh punches enabled.';
+                }
+            }
             $status = $record->status;
+            if($policy && $status==='leave' && !$approvedLeave){
+                $flags[]='Unapproved full-day leave must be reviewed as absence or approved leave.';
+            }
+            if($approvedLeave&&$status==='absent'&&!$record->punch_in){
+                $flags[]='An approved leave day is still marked absent. Review the attendance day.';
+            }
+            if(in_array($status,['leave','absent'],true)&&($record->punch_in||$events->isNotEmpty()))$flags[]='A leave or absent day has a machine punch. Review the day.';
             if (!array_key_exists($status, $counts)) $status = 'unreviewed';
             $counts[$status]++;
             $configuredOffDays = array_map('intval', $dayRevision->weekly_off_days ?? []);
@@ -309,7 +347,9 @@ final class EmployeePayrollPreviewController extends Controller
                     $flags[] = 'Short-leave deduction rule is not configured.';
                 }
             }
-            $hasEarlyPolicy = $dayRevision->early_departure_method && $this->cents($dayRevision->early_departure_deduction) > 0;
+            $earlyMethod=$dayRevision->early_departure_method?:($policy['early']['method']??null);
+            $earlyRate=$dayRevision->early_departure_method?$dayRevision->early_departure_deduction:($policy['early']['amount']??0);
+            $hasEarlyPolicy=in_array($earlyMethod,['fixed','per_minute'],true)&&$this->cents($earlyRate)>0;
             $hasOvertimePolicy = $dayRevision->overtime_method && $this->cents($dayRevision->overtime_rate) > 0;
             if ($status === 'present' && ($hasEarlyPolicy || $hasOvertimePolicy)) {
                 $shiftEnd = $dayRevision->duty_end ? $this->shiftEnd($date, $dayRevision) : null;
@@ -320,8 +360,8 @@ final class EmployeePayrollPreviewController extends Controller
                     $punchOut = CarbonImmutable::parse($record->punch_out);
                     $earlyMinutes = max(0, (int) $punchOut->diffInMinutes($shiftEnd, false));
                     if ($earlyMinutes > 0 && $hasEarlyPolicy) {
-                        $rate = $this->cents($dayRevision->early_departure_deduction);
-                        $earlyDepartureDeduction += $dayRevision->early_departure_method === 'fixed' ? $rate : $rate * $earlyMinutes;
+                        $rate = $this->cents($earlyRate);
+                        $earlyDepartureDeduction += $earlyMethod === 'fixed' ? $rate : $rate * $earlyMinutes;
                     }
                     $overtimeMinutes = max(0, (int) $shiftEnd->diffInMinutes($punchOut, false));
                     if ($overtimeMinutes > 0 && $hasOvertimePolicy) {
@@ -344,10 +384,28 @@ final class EmployeePayrollPreviewController extends Controller
                 }
             }
 
-            if ($status === 'absent') $absenceDeduction += $this->cents($dayRevision->absence_deduction);
+            if($status==='absent'){
+                $amount=$this->cents($dayRevision->absence_deduction);
+                if($policy&&$amount===0){
+                    if($policy['absence_method']==='fixed')$amount=$this->cents($policy['absence']['amount']);
+                    elseif($policy['absence_method']==='daily_salary'){
+                        $days=match($dayRevision->salary_proration_method){
+                            'calendar_days'=>$start->endOfMonth()->day,
+                            'scheduled_days'=>$this->scheduledDays($start,$start->endOfMonth(),$dayRevision->weekly_off_days??[]),
+                            default=>0,
+                        };
+                        if($days<1)$flags[]='Select salary proration before calculating daily basic-salary absence deductions.';
+                        else $amount=intdiv($this->cents($dayRevision->basic_salary)+intdiv($days,2),$days);
+                    }
+                }
+                $absenceDeduction+=$amount;
+            }
             if ($status === 'leave') $leaveDeduction += $this->cents($dayRevision->leave_deduction);
-            $latePolicy = $dayRevision->late_fine_policy ?? ['method' => 'none'];
+            $employeeLate=$dayRevision->late_fine_policy??[];
+            $inheritsLate=empty($employeeLate['method']);
+            $latePolicy=$inheritsLate?($policy['late']??['method'=>'none']):$employeeLate;
             $lateMethod = $latePolicy['method'] ?? 'none';
+            if($status==='present'&&$lateMethod!=='none'&&(!$record->punch_in||!$dayRevision->duty_start))$flags[]='Late fine cannot be checked without shift start and punch-in.';
             if ($status === 'present' && $record->punch_in && $dayRevision->duty_start) {
                 $shiftStart = CarbonImmutable::parse($date.' '.$dayRevision->duty_start)->addMinutes((int) $dayRevision->grace_minutes);
                 $lateMinutes = max(0, (int) $shiftStart->diffInMinutes(CarbonImmutable::parse($record->punch_in), false));
@@ -355,6 +413,7 @@ final class EmployeePayrollPreviewController extends Controller
                     $counts['late']++;
                     $fine = match ($lateMethod) {
                         'fixed' => $this->cents($latePolicy['amount'] ?? 0),
+                        'per_minute' => $lateMinutes*$this->cents($latePolicy['amount']??0),
                         'range' => $this->rangeFine($latePolicy['ranges'] ?? [], $lateMinutes),
                         'percentage' => $this->percentageLateFine($latePolicy, $dayRevision, $start),
                         default => 0,
@@ -366,16 +425,17 @@ final class EmployeePayrollPreviewController extends Controller
                     }
                     $dailyCap = isset($latePolicy['daily_cap']) ? $this->cents($latePolicy['daily_cap']) : null;
                     if ($dailyCap !== null) $fine = min($fine, $dailyCap);
-                    $lateFineByRevision[$dayRevision->id] = ($lateFineByRevision[$dayRevision->id] ?? 0) + $fine;
+                    $fineKey=$inheritsLate?'project:'.($policy['id']??0):'employee:'.$dayRevision->id;
+                    $fineCaps[$fineKey]=$latePolicy['monthly_cap']??null;
+                    $lateFineByRevision[$fineKey]=($lateFineByRevision[$fineKey]??0)+$fine;
                 }
             }
         }
 
         $attendanceDeductions = $absenceDeduction + $leaveDeduction + $halfDayDeduction + $shortLeaveDeduction;
         $lateFine = 0;
-        foreach ($revisions as $fineRevision) {
-            $fine = $lateFineByRevision[$fineRevision->id] ?? 0;
-            $cap = $fineRevision->late_fine_policy['monthly_cap'] ?? null;
+        foreach ($lateFineByRevision as $fineKey=>$fine) {
+            $cap=$fineCaps[$fineKey];
             $lateFine += $cap === null || $cap === '' ? $fine : min($fine, $this->cents($cap));
         }
 
@@ -430,7 +490,7 @@ final class EmployeePayrollPreviewController extends Controller
             unset($numerator, $denominator);
         }
         if ($hasUnconfiguredProration) {
-            $flags[] = 'Salary proration must be configured for this month.';
+            $flags[] = 'Salary proration must be configured for this month (Staff & Employees → Employment Terms → Salary Proration).';
             $proratedBasic = $this->cents($revision->basic_salary);
             $proratedAllowances = $this->sumNamedAmounts($revision->allowances ?? []);
             $proratedOtherAdditions = $this->sumNamedAmounts(array_filter(
@@ -445,9 +505,20 @@ final class EmployeePayrollPreviewController extends Controller
         $otherAdditions = $proratedOtherAdditions;
         $gross = $basic + $allowances + $otherAdditions + $overtimeAddition;
         $otherDeductions = $proratedOtherDeductions;
-        $deductions = $attendanceDeductions + $lateFine + $otherDeductions;
+        $employeeTaskFines=$taskEvidence->where('profile_id',(int)$profile->id)->values();
+        $taskFine=(int)$employeeTaskFines->sum('amount_cents');
+        if($taskEvidence->contains(fn($e)=>$e['profile_id']===null))$flags[]='A missed task deadline has no verified employee identity. Review the task assignment before approval.';
+        $deductions = $attendanceDeductions + $lateFine + $otherDeductions + $taskFine;
+        $net=$gross-$deductions-$earlyDepartureDeduction;
+        if($net<0)$flags[]='Deductions exceed gross salary.';
         return [
             'employee_profile_id' => (int) $profile->id,
+            'source_machine_punch_ids'=>$rawPunches->pluck('id')->map(fn($id)=>(int)$id)->sort()->values()->all(),
+            'source_policy_ids'=>array_values($policyIds),'source_leave_request_ids'=>array_values($leaveIds),
+            'source_task_fines'=>$employeeTaskFines->all(),'task_fine'=>$taskFine,
+            'source_attendance_hashes'=>$records->map(fn($r)=>hash('sha256',json_encode([
+                $r->id,$r->status,$r->punch_in?->toDateTimeString(),$r->punch_out?->toDateTimeString(),$r->reviewed_by,$r->reviewed_at?->toDateTimeString()
+            ],JSON_THROW_ON_ERROR)))->values()->all(),
             'source_attendance_ids' => $records->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
             'source_revision_ids' => $revisions->filter(fn ($item) => $item->effective_from->toDateString() <= $end->toDateString())->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
             'employee' => $profile->displayName(),
@@ -456,7 +527,7 @@ final class EmployeePayrollPreviewController extends Controller
             'allowances' => $allowances, 'other_additions' => $otherAdditions, 'attendance_deductions' => $attendanceDeductions,
             'late_fine' => $lateFine, 'early_departure_deduction' => $earlyDepartureDeduction,
             'overtime_addition' => $overtimeAddition, 'other_deductions' => $otherDeductions,
-            'gross' => $gross, 'net' => $gross - $deductions - $earlyDepartureDeduction,
+            'gross' => $gross, 'net' => $net,
             'counts' => $counts, 'flags' => array_values(array_unique($flags)), 'ready' => !$flags && $revision->salary_status === 'active',
         ];
     }
@@ -520,7 +591,7 @@ final class EmployeePayrollPreviewController extends Controller
             'employee' => $profile->displayName(), 'code' => $profile->employee_code,
             'department' => $profile->department?->name ?? '—', 'designation' => $profile->designation?->name ?? '—',
             'basic' => 0, 'allowances' => 0, 'other_additions' => 0, 'attendance_deductions' => 0, 'late_fine' => 0,
-            'early_departure_deduction' => 0, 'overtime_addition' => 0,
+            'early_departure_deduction' => 0, 'task_fine'=>0, 'overtime_addition' => 0,
             'other_deductions' => 0, 'gross' => 0, 'net' => 0, 'counts' => [], 'flags' => $flags, 'ready' => false];
     }
 

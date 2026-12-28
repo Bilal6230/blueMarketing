@@ -250,7 +250,8 @@ class JournalVoucherController extends Controller
                 : collect();
 
             $approvalStatuses = app(\App\Services\Finance\VoucherApprovalStatusReader::class)->forSources((int)$selectedProjectId,'journal_vouchers',$vouchers->pluck('id'));
-            $data = $vouchers->map(function ($voucher) use ($displayNumbers,$approvalStatuses) {
+            $salaryJournals=\App\Services\Finance\PayrollSalaryJournal::linkedJournalIds((int)$selectedProjectId,$vouchers->pluck('id')->all());
+            $data = $vouchers->map(function ($voucher) use ($displayNumbers,$approvalStatuses,$salaryJournals) {
                 $approval=$approvalStatuses[$voucher->id]??null;
                 $status=$approval['status']??'posted';
                 return [
@@ -264,7 +265,7 @@ class JournalVoucherController extends Controller
                     'approval_approver' => $approval['approver']??null,
                     'approval_reason' => $approval['reason']??null,
                     'actions' => view('admin.reports.vouchers.actions', [
-                        'voucher'=>$voucher,'approvalTracked'=>$approval !== null,
+                        'voucher'=>$voucher,'approvalTracked'=>$approval !== null,'payrollLocked'=>in_array((int)$voucher->id,$salaryJournals,true),
                         'canResubmit'=>$approval !== null && $approval['status']==='rejected'
                             && (\App\Services\Finance\VoucherApproverAccess::isSuperAdmin(auth()->user())
                                 || (int)$voucher->created_by===(int)auth()->id()),
@@ -1011,6 +1012,7 @@ class JournalVoucherController extends Controller
     {
         $projectId = (int) getSelectedTown();
         abort_if($projectId < 1, 403, 'Select a project.');
+        abort_if(\App\Services\Finance\PayrollSalaryJournal::linkedJournalIds($projectId,[(int)$id]),409,'Approved salary-sheet journals cannot be independently changed.');
         // Pending SV has no financial posting to reverse. Withdrawal must close
         // the approval request and archive its source in the same transaction.
         $pendingSales=DB::table('journal_vouchers')->where('id',(int)$id)
@@ -1097,6 +1099,7 @@ class JournalVoucherController extends Controller
     public function edit($id)
     {
         $voucher = JournalVoucher::with('details')->where('project_id', getSelectedTown())->findOrFail($id);
+        abort_if(\App\Services\Finance\PayrollSalaryJournal::linkedJournalIds((int)getSelectedTown(),[(int)$id]),409,'Approved salary-sheet journals cannot be edited. Use Print or the salary sheet.');
         $posted=$this->isMergedPostedJournal((int)getSelectedTown(),(int)$voucher->id);
         if($posted){
             $batchIds=DB::table('finance_posting_journal_sources')
@@ -1166,6 +1169,7 @@ class JournalVoucherController extends Controller
 
     public function update(Request $request, $id)
     {
+        abort_if(\App\Services\Finance\PayrollSalaryJournal::linkedJournalIds((int)getSelectedTown(),[(int)$id]),409,'Approved salary-sheet journals cannot be independently changed.');
         // New editor rows have one empty amount input. Normalize it to zero
         // before validation, exactly as Journal Create does.
         foreach (['debit','credit'] as $side) {

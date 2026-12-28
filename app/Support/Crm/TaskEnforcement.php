@@ -41,6 +41,7 @@ final class TaskEnforcement
             if(($deadline=TaskClock::deadline($task)) && $transitionAt->timestamp>=$deadline->timestamp&&trim((string)($data['delay_reason']??''))==='')
                 throw ValidationException::withMessages(['delay_reason'=>'Explain the delay.']);
         }
+        \App\Services\Attendance\TaskFineEvidence::capture($task,$actor);
         self::append($task,$actor,'status',['from'=>$previous,'to'=>$next,'note'=>$data['completion_note']??null,'proof'=>$next==='completed'?($data['proof']??null):null,'delay_reason'=>$next==='completed'?($data['delay_reason']??null):null,'evidence_file'=>$next==='completed'?($data['evidence_file']??null):null],$transitionAt);
         $task->status=$next;$task->completion_note=$data['completion_note']??null;
         $task->completed_at=$next==='completed'?$transitionAt:null;
