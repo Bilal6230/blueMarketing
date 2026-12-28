@@ -112,7 +112,8 @@ final class AssistantKnowledgeTest extends TestCase
 
     public function test_guide_has_all_domains_and_is_not_a_mandatory_command_list(): void
     {
-        $guide=file_get_contents(base_path('docs/ai/ERP_OPERATING_GUIDE.md'));
+        // Git on Windows may check out Markdown using CRLF. Match the runtime reader.
+        $guide=str_replace("\r\n","\n",file_get_contents(base_path('docs/ai/ERP_OPERATING_GUIDE.md')));
         preg_match_all('/^## ([a-z]+)$/m',$guide,$chapters);
         self::assertSame(array_keys(AssistantKnowledge::GROUPS),array_values(array_intersect(array_keys(AssistantKnowledge::GROUPS),$chapters[1])));
         self::assertCount(count(AssistantKnowledge::GROUPS),$chapters[1]);
