@@ -106,13 +106,21 @@ class CommissionVoucherController extends Controller
                     ->where('r.project_id', (int) $selectedProjectId)->pluck('s.commision_voucher_id')->all(), true);
             }
             $canUseTypedWriter = \App\Services\Finance\FinanceWorkflowAccess::mergedWriterAllowed();
+            $cancelledDraftIds=\Illuminate\Support\Facades\Schema::hasColumn('commision_voucher_details','booking_dealer_agreement_id')
+                ? DB::table('commision_voucher_details as d')
+                    ->join('booking_dealer_agreements as a','a.id','=','d.booking_dealer_agreement_id')
+                    ->join('bookings as b','b.id','=','a.booking_id')
+                    ->where('b.project_id',(int)$selectedProjectId)->where('b.cancel_status','1')->whereNull('b.deleted_at')
+                    ->whereNull('d.deleted_at')->whereIn('d.commision_voucher_id',$vouchers->pluck('id'))
+                    ->pluck('d.commision_voucher_id')->all() : [];
             $centralRequired=(bool)app(\App\Services\Finance\DailyVoucherApprovalWorkflow::class)->policy((int)$selectedProjectId,'CV');
-            $data = $vouchers->map(function ($voucher) use ($displayNumbers,$approvalStatuses,$reversedIds,$typedIds,$canUseTypedWriter,$centralRequired) {
+            $data = $vouchers->map(function ($voucher) use ($displayNumbers,$approvalStatuses,$reversedIds,$typedIds,$canUseTypedWriter,$centralRequired,$cancelledDraftIds) {
                 $isReversed = isset($reversedIds[$voucher->id]);
                 $canReverseSource = $canUseTypedWriter && isset($typedIds[$voucher->id]);
                 $centralStatus=$approvalStatuses[$voucher->id]??null;
                 $approvalPending=in_array($centralStatus,['pending','rejected'],true);
-                $canApproveDraft=$canUseTypedWriter && $voucher->status==='draft' && !$centralStatus && !$centralRequired && !$isReversed;
+                $cancelledDraft=$voucher->status==='draft' && in_array((int)$voucher->id,array_map('intval',$cancelledDraftIds),true);
+                $canApproveDraft=!$cancelledDraft && $canUseTypedWriter && $voucher->status==='draft' && !$centralStatus && !$centralRequired && !$isReversed;
                 return [
                     'id' => $voucher->id,
                     'voucher_number' => $displayNumbers[$voucher->id]
@@ -125,7 +133,7 @@ class CommissionVoucherController extends Controller
                         ? ucfirst((string)$centralStatus)
                         : ($voucher->status==='approved'?'Posted':'Draft')),
                     'actions' => view('admin.reports.vouchers.actions',
-                        compact('voucher','approvalPending','isReversed','canReverseSource','canApproveDraft'))->render(),
+                        compact('voucher','approvalPending','isReversed','canReverseSource','canApproveDraft','cancelledDraft'))->render(),
                 ];
             });
             return response()->json([
@@ -463,11 +471,28 @@ class CommissionVoucherController extends Controller
             abort_unless(auth()->user()?->can('finance cv delete'),403);
             \App\Services\Finance\FinanceWorkflowAccess::authorize($projectId);
             try {
-                app(\App\Services\Finance\CommissionDraftWorkflow::class)->cancelDraft($projectId,(int)$id);
+                // Already-cancelled bookings may retain a centrally pending
+                // legacy draft. Use the reviewed release path only for an
+                // exact cancelled booking; it validates all credit rows and
+                // rejects any posted or mixed-booking voucher.
+                $cancelledBooking = \Illuminate\Support\Facades\Schema::hasColumn('commision_voucher_details','booking_dealer_agreement_id')
+                    ? DB::table('commision_voucher_details as d')
+                        ->join('booking_dealer_agreements as a','a.id','=','d.booking_dealer_agreement_id')
+                        ->join('bookings as b','b.id','=','a.booking_id')
+                        ->where('d.commision_voucher_id',(int)$id)->whereNull('d.deleted_at')
+                        ->where('b.project_id',$projectId)->where('b.cancel_status','1')->whereNull('b.deleted_at')
+                        ->value('b.id') : null;
+                if($cancelledBooking){
+                    app(\App\Services\Booking\CancelledBookingCommission::class)->release($projectId,(int)$cancelledBooking,(int)$id,(int)Auth::id());
+                }else{
+                    app(\App\Services\Finance\CommissionDraftWorkflow::class)->cancelDraft($projectId,(int)$id);
+                }
             } catch (\DomainException $e) {
                 $message = $e->getMessage() === 'CV_PENDING_CENTRAL_APPROVAL_LOCKED'
                     ? 'This draft is awaiting centralized approval. Reject it through the approval workflow before deleting.'
-                    : 'Commission draft cannot be deleted in its current state. Refresh and try again.';
+                    : ($e->getMessage()==='CV_CANCELLED_DRAFT_RECONCILIATION_REQUIRED'
+                        ? \App\Services\Booking\DealerCommissionReservation::message($e->getMessage())
+                        : 'Commission draft cannot be deleted in its current state. Refresh and try again.');
                 if ($json) return response()->json(['status'=>'error','message'=>$message],409);
                 return back()->withErrors(['voucher'=>$message]);
             }

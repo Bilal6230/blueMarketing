@@ -29,8 +29,8 @@ final class CommissionAgreementSummary
             $evidence['threshold']=$evidence['threshold']??($booking->agreement_details['dealer_commission_policy']['threshold']??null);
             if(!isset($evidence['paid']) && $booking->lifecycle_status==='approved' && $booking->status==='active' && (string)$booking->cancel_status==='0'){
                 try{
-                    $position=app(BookingPaidAmountResolver::class)->currentPosition($booking,true);
-                    $evidence['paid']=bcadd($position['paid_to_date'],$position['transferred_credit'],2);
+                    $position=app(BookingPaidAmountResolver::class)->resolve($booking,true,true);
+                    $evidence['paid']=$position['paid_to_date'];
                 }catch(DomainException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface){}
             }
             if(!isset($evidence['approved'])){

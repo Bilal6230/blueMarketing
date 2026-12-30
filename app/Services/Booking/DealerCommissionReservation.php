@@ -45,16 +45,15 @@ final class DealerCommissionReservation
                 if($retainedIds)$q->orWhereIn('a.id',$retainedIds);
             })
             ->orderByDesc('a.id')->get(['a.id','a.dealer_name','a.agreed_amount','b.final_booking_number','pl.name as plot_name',
-                'b.customer_id','b.buyer_snapshot','customer.first_name','customer.last_name','b.status as booking_status',
+                'b.customer_id','customer.first_name','customer.last_name','b.status as booking_status',
                 'b.lifecycle_status','b.cancel_status','b.cancel_posted_at','b.deleted_at','d.project_head_subhead_id'])
             ->map(function($row){
-                $snapshot=json_decode((string)$row->buyer_snapshot,true);
-                $name=trim((string)($snapshot['buyer_name']??''));
-                $row->customer_name=$name!==''?$name:trim(($row->first_name??'').' '.($row->last_name??''));
+                $current=trim(($row->first_name??'').' '.($row->last_name??''));
+                $row->customer_name=$current!==''?$current:'Customer #'.$row->customer_id;
                 if($row->customer_name==='')$row->customer_name='Customer #'.$row->customer_id;
                 $row->historical=$row->deleted_at!==null||$row->lifecycle_status!=='approved'
                     ||$row->booking_status!=='active'||(string)$row->cancel_status!=='0'||$row->cancel_posted_at!==null;
-                unset($row->buyer_snapshot,$row->first_name,$row->last_name);
+                unset($row->first_name,$row->last_name);
                 return $row;
             });
     }

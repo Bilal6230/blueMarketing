@@ -400,6 +400,19 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         Schema::create('dealers',fn(Blueprint $t)=>$t->id());
         Schema::table('dealers',fn(Blueprint $t)=>$t->integer('project_id'));
         Schema::create('booking_dealer_agreements',function(Blueprint $t){$t->id();$t->integer('booking_id');$t->integer('dealer_id');$t->decimal('agreed_amount',15,2);});
+        // Same booking agreement earns commission on actual receipts from
+        // both ownership periods, while the customer ledger remains current-owner only.
+        Schema::table('bookings',fn(Blueprint $t)=>$t->json('agreement_details')->nullable());
+        DB::table('bookings')->where('id',1)->update(['agreement_details'=>json_encode(['dealer_commission_policy'=>['threshold'=>'25.0000']])]);
+        Schema::table('dealers',fn(Blueprint $t)=>$t->integer('project_head_subhead_id'));
+        DB::table('dealers')->insert(['id'=>1,'project_id'=>1,'project_head_subhead_id'=>105]);
+        DB::table('booking_dealer_agreements')->insert(['id'=>1,'booking_id'=>1,'dealer_id'=>1,'agreed_amount'=>50]);
+        Schema::table('commision_vouchers',function(Blueprint $t){$t->integer('project_id');$t->string('status');$t->softDeletes();});
+        Schema::create('commision_voucher_details',function(Blueprint $t){$t->id();$t->integer('commision_voucher_id');$t->integer('account_id');$t->decimal('credit',15,2);$t->integer('booking_dealer_agreement_id')->nullable();$t->softDeletes();});
+        $commission=app(\App\Services\Booking\DealerCommissionEligibility::class);
+        $estimate=$commission->estimate(1,1);
+        self::assertSame('175.00',$estimate['paid']);
+        self::assertSame('50.00',$estimate['available']);
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-27 12:00:00'));
         $dashboard=app(\App\Services\Dashboard\BookingDealerMetrics::class)->report(1);
         self::assertSame('75.00',$dashboard['totals']['recovery']);
@@ -438,6 +451,7 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
             'source_receipts'=>json_encode([['source_id'=>$originalReceipt->id,'number'=>'PPR-1','date'=>'2026-12-01','method'=>'Cash','amount'=>'100.00','shifted_amount'=>'100.00']]),
             'receipt_ids'=>[(int)$originalReceipt->id],'charge_links'=>[],'old_charge_ids'=>[],'new_charge_ids'=>[]];
         DB::table('journal_vouchers')->where('id',$transfer)->update(['transfer_settlement'=>json_encode($settlement,JSON_THROW_ON_ERROR)]);
+        self::assertSame('175.00',$commission->estimate(1,1)['paid']);
         // The metadata references existing records, not extra settlement or link tables.
         self::assertFalse(Schema::hasTable('booking_transfer_settlements'));
         self::assertFalse(Schema::hasTable('booking_transfer_receipt_links'));
@@ -610,10 +624,13 @@ final class BookingFinancialLifecycleIntegrationTest extends TestCase
         Schema::create('daily_voucher_approval_events',function(Blueprint $t){$t->id();$t->integer('approval_id');$t->string('event');$t->integer('actor_id');$t->string('remarks')->nullable();$t->timestamps();});
         $approval=DB::table('daily_voucher_approvals')->insertGetId(['project_id'=>1,'voucher_type'=>'CV','source_table'=>'commision_vouchers','source_id'=>$second,'status'=>'pending']);
         $cancel=app(\App\Services\Booking\CancelledBookingCommission::class);
-        DB::transaction(function()use($cancel){
-            DB::table('bookings')->where('id',1)->update(['cancel_status'=>'1','cancel_posted_at'=>now()]);
-            $cancel->releaseAll(1,1,7);
-        });
+        DB::table('bookings')->where('id',1)->update(['cancel_status'=>'1','cancel_posted_at'=>now()]);
+        $deleteRequest=\Illuminate\Http\Request::create('/admin/commision-voucher/'.$second,'DELETE',['operation'=>'delete_draft'],['selected_action'=>'1'],[],['HTTP_ACCEPT'=>'application/json']);
+        $deleteRequest->setRouteResolver(fn()=>app('router')->getRoutes()->getByName('commision.voucher.delete'));
+        app()->instance('request',$deleteRequest);
+        $deleted=$controller->destroy($second);
+        self::assertSame(200,$deleted->getStatusCode());
+
         self::assertNotNull(DB::table('commision_vouchers')->where('id',$second)->value('deleted_at'));
         self::assertNull(DB::table('commision_vouchers')->where('id',$first)->value('deleted_at'));
         self::assertEquals($posted,DB::table('ledgers')->where('type','CV')->where('is_active',1)->get()->toArray());

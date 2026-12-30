@@ -80,6 +80,32 @@ final class CorrespondenceEnhancementsTest extends TestCase
   $events=$detail->json('events');$last=end($events);$this->assertSame(now()->toDateString(),$last['details']['delivery_date']);$this->assertArrayNotHasKey('encrypted',$last['details']['proof'][0]);
   $this->get(self::ROOT."letters/records/$reply/attachments/".$last['details']['proof'][0]['id'])->assertOk()->assertContent($this->pdf);
  }
+ public function test_general_letter_email_sms_are_reviewed_issued_and_deduplicated():void
+ {
+  $this->grant('correspondence letter view','correspondence letter create','correspondence letter issue','correspondence letter print','correspondence letter dispatch');
+  $id=$this->postJson(self::ROOT.'letters/records',['recipient'=>'Test Recipient','subject'=>'General letter','issue_date'=>now()->toDateString(),'category'=>'Reminder','layout'=>$this->layout,'body_html'=>'<p>Letter body.</p>','recipient_email'=>'recipient@example.test','recipient_phone'=>'03001234567'])->assertCreated()->json('id');
+  $url=self::ROOT."letters/records/$id/electronic";
+  $this->getJson($url)->assertOk()->assertJsonPath('email.available',false)->assertJsonPath('sms.available',false);
+  $this->postJson(self::ROOT."letters/records/$id/issue")->assertOk();
+  config(['mail.default'=>'array','mail.from.address'=>'office@example.test','services.notice_sms.enabled'=>'1','services.notice_sms.account_sid'=>'AC'.str_repeat('a',32),'services.notice_sms.auth_token'=>str_repeat('b',32),'services.notice_sms.from'=>'+12025550123']);
+  $mail=new class extends CrmEmailTransport {public array $sent=[];public function deliver(string $mode,array $payload):void{$this->sent[]=$payload;}};
+  $sms=new class extends NoticeSmsTransport {public array $sent=[];public function deliver(string $to,string $body):string{$this->sent[]=[$to,$body];return 'SM'.str_repeat('c',32);}};
+  $this->app->instance(CrmEmailTransport::class,$mail);$this->app->instance(NoticeSmsTransport::class,$sms);
+  $this->getJson($url)->assertOk()->assertJsonPath('email.recipient','recipient@example.test')->assertJsonPath('sms.recipient','+923001234567');
+  $this->postJson($url,['channel'=>'email','expected_recipient'=>'wrong@example.test','confirmed'=>true])->assertConflict();
+  $this->postJson($url,['channel'=>'email','expected_recipient'=>'recipient@example.test'])->assertUnprocessable();
+  $this->assertCount(0,$mail->sent);
+  $this->postJson($url,['channel'=>'email','expected_recipient'=>'recipient@example.test','confirmed'=>true])->assertOk()->assertJsonPath('status','sandbox');
+  $this->postJson($url,['channel'=>'email','expected_recipient'=>'recipient@example.test','confirmed'=>true])->assertConflict();
+  $this->postJson($url,['channel'=>'sms','expected_recipient'=>'+923001234567','confirmed'=>true])->assertOk()->assertJsonPath('status','accepted');
+  $this->assertCount(1,$mail->sent);$this->assertCount(1,$sms->sent);
+  $this->assertStringContainsString('Official letter',$sms->sent[0][1]);
+  $this->assertDatabaseHas('correspondence_letters',['id'=>$id,'status'=>'Issued']);
+  $this->getJson(self::ROOT."letters/records/$id")->assertOk()->assertJsonFragment(['action'=>'Electronic accepted']);
+  $this->getJson($url)->assertOk()->assertJsonPath('email.available',false)->assertJsonPath('sms.available',false);
+  $this->actingAs(User::find(43));
+  $this->getJson($url)->assertForbidden();
+ }
  public function test_notice_templates_cancelled_booking_and_explicit_verified_electronic_dispatch():void
  {
   $this->grant('read plot','view booking report','correspondence notice view','correspondence notice generate','correspondence notice print','correspondence notice dispatch');

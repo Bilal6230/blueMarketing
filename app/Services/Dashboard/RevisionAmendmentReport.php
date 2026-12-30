@@ -29,9 +29,7 @@ final class RevisionAmendmentReport
             $status=match($event->operation){
                 DealerAgreementRevision::INITIAL=>'Initial agreement',DealerAgreementRevision::REQUEST=>'Requested',DealerAgreementRevision::APPROVE=>'Approved',DealerAgreementRevision::REJECT=>'Rejected',default=>'Recorded'};
             $plot=$plots->get($booking?->plot_id);$customer=$customers->get($booking?->customer_id);
-            $snapshot=json_decode((string)($booking?->buyer_snapshot??''),true);
-            $customerName=trim((string)($snapshot['buyer_name']??''));
-            if($customerName==='')$customerName=$customer?trim($customer->first_name.' '.$customer->last_name):'Unavailable';
+            $customerName=$customer?trim($customer->first_name.' '.$customer->last_name):'Unavailable';
             $rows[]=['id'=>$event->id,'date'=>(string)$event->created_at,'booking'=>$booking?->final_booking_number?:'#'.$event->booking_id,
                 'plot'=>$plot?->name??'Unavailable','customer'=>$customerName,
                 'operation'=>ucfirst(str_replace('_',' ',$event->operation)),'status'=>$status,'category'=>$agreement?'Commission':'Booking',

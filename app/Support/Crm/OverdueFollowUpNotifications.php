@@ -42,12 +42,10 @@ final class OverdueFollowUpNotifications
         $sent=0;
         $adminIds=Schema::hasTable('roles') && Schema::hasTable('model_has_roles')
             ? User::whereHas('roles',fn($q)=>$q->where('name','superadmin')->where('guard_name','web'))->where('status_id',1)->pluck('id')->map(fn($id)=>(int)$id)->all() : [];
-        // Include all outstanding high/urgent obligations, even if the scheduler
-        // was offline for days. Keep the recent window for ordinary priorities.
-        $recent=now()->copy()->subDay()->startOfDay();
+        // Catch up every unresolved overdue obligation after scheduler downtime.
+        // The stable UUID limits delivery to one alert per due time and recipient.
         Lead::query()->where('is_active',1)->whereIn('follow_status',FollowUpStatus::OPEN)
             ->whereNotNull('follow_up')->where('follow_up','<=',now()->toDateTimeString())
-            ->where(fn($q)=>$q->where('follow_up','>=',$recent->toDateTimeString())->orWhereIn('crm_priority',['high','urgent']))
             ->chunkById(100,function($leads)use(&$sent,$adminIds){
                 foreach($leads as $candidate){
                     $sent+=DB::transaction(function()use($candidate,$adminIds):int{

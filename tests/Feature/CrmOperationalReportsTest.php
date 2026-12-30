@@ -221,10 +221,10 @@ final class CrmOperationalReportsTest extends TestCase
         self::assertNull($this->report('overall',2,['employee'=>2])['rows'][0][9]);
     }
 
-    public function test_invalid_browser_report_is_422_not_asset_redirect():void
+    public function test_invalid_browser_report_falls_back_to_default_not_asset_redirect():void
     {
         $this->actingAs(User::find(1))->withCredentials()->withCookie('selected_action','1');
-        $this->from('/images/default-avatar.svg')->get(route('report.crm-insights.index',['report'=>'daily']))->assertStatus(422);
+        $this->from('/images/default-avatar.svg')->get(route('report.crm-insights.index',['report'=>'daily']))->assertOk()->assertViewHas('report','staff');
     }
 
     public function test_missing_recording_actor_is_not_guessed_from_owner():void

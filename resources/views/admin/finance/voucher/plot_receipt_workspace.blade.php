@@ -584,7 +584,7 @@
   $.financeVerifiedSourceNarration.set($('#prOriginalForm [name="detail"]'),null);
   clearPprBankSource();
   $('#prPassedSearch').val('');
-  if(['2','3'].includes(String($(this).val()))){
+  if(['2','3'].includes(String($(this).val())) && Number($('#prOriginalCustomer').val())>0){
    $('#prPassedPickerModal').modal('show');
   }
  });
@@ -607,7 +607,7 @@
   $.financeVerifiedSourceNarration.set($('#prNarration'),null);
   clearTypedPprSource();
   $('.pr-typed-verified').toggleClass('d-none',String($(this).val())==='1');
-  if(['2','3'].includes(String($(this).val())) && !editReceiptId){
+  if(['2','3'].includes(String($(this).val())) && !editReceiptId && Number($('#prCustomer').val())>0){
    $('#prPassedSearch').val('');$('#prPassedPickerModal').modal('show');
   }
   pendingKey=null;recalc();

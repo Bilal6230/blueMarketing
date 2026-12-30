@@ -16,8 +16,9 @@ final class DealerCommissionPolicyController extends Controller
     {
         $project=$this->project($request);
         $state=$policy->read($project->id);
-        if($request->expectsJson())return response()->json(['state'=>$state,'version'=>$policy::version($state)])->header('Cache-Control','private, no-store');
-        return view('admin.booking.commission-policy',['title'=>'Dealer Commission Policy','project'=>$project,'state'=>$state,'version'=>$policy::version($state)]);
+        $actorNames=\App\Models\User::withTrashed()->whereIn('id',collect($state['history'])->pluck('actor_id')->filter()->unique())->pluck('name','id');
+        if($request->expectsJson())return response()->json(['state'=>$state,'actorNames'=>$actorNames,'version'=>$policy::version($state)])->header('Cache-Control','private, no-store');
+        return view('admin.booking.commission-policy',['title'=>'Dealer Commission Policy','project'=>$project,'state'=>$state,'actorNames'=>$actorNames,'version'=>$policy::version($state)]);
     }
     public function update(Request $request,DealerCommissionPolicy $policy)
     {

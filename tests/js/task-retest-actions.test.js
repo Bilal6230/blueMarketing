@@ -30,7 +30,9 @@ const wait=()=>new Promise(r=>setTimeout(r,35));
  $('#bm-task-editor').modal('hide');
  // Menu opens after a legitimate event read has already started.
  refresh();
- $('.blue-actions-toggle').trigger('click');
+ $('.blue-actions-toggle').closest('tr').on('click.retestParent',e=>e.stopPropagation());
+ $('.blue-actions-toggle')[0].dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true}));
+ $('.blue-actions-toggle').closest('tr').off('click.retestParent');
  assert.equal($('.blue-actions-toggle').attr('aria-expanded'),'true');
  assert.equal(readiness(),false);
  last.resolve(shell);await wait();

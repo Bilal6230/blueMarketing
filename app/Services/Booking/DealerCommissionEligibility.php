@@ -44,14 +44,15 @@ final class DealerCommissionEligibility
             $sale=app(BookingSalesAccountingResolver::class)->resolve($history['original']??$booking);
             if(!$sale->isStructurallyValid()||!$sale->amountsConsistent)throw new DomainException('SALE_RECONCILIATION_REQUIRED');
             $threshold=app(DealerCommissionPolicy::class)->frozenThreshold($booking);
-            $paid=app(BookingPaidAmountResolver::class)->currentPosition($booking,true);
+            // Commission belongs to the original booking agreement, not to
+            // an individual ownership period. Verify each actual posted PPR
+            // exactly once across the immutable transfer chain. Shifted credit
+            // is not new recovery and must never be counted twice.
             if($history){
-                // Also verify the transfer's current-sale principal and exact
-                // identity before counting evidence-backed shifted receipts.
-                try{$current=BookingCurrentSale::state($booking,true);}
+                try{BookingCurrentSale::state($booking,true);}
                 catch(\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface){throw new DomainException('SALE_RECONCILIATION_REQUIRED');}
-                $paid=$current['paid'];
             }
+            $paid=app(BookingPaidAmountResolver::class)->resolve($booking,true,true);
             $commitments=app(DealerCommissionAttribution::class)->resolve($project,$agreement);
             $result=self::calculate((string)$agreement->agreed_amount,(string)$booking->total_price,$paid['paid_to_date'],$threshold,$commitments['approved'],$commitments['pending']);
             $ambiguous=count($commitments['unattributed_detail_ids'])>0;

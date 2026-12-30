@@ -72,7 +72,7 @@ final class RegisterMetadata
 
     public static function publicMetadata(array $metadata): array
     {
-        $out=array_intersect_key($metadata,array_flip(['direction','cc','your_reference','signatory','assignee','reply_to','enclosures']));
+        $out=array_intersect_key($metadata,array_flip(['direction','cc','your_reference','signatory','assignee','reply_to','enclosures','recipient_email','recipient_phone']));
         $out['attachments']=self::publicFiles($metadata['attachments']??[]);
         return $out;
     }

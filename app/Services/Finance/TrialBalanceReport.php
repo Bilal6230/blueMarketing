@@ -14,8 +14,14 @@ final class TrialBalanceReport
             ->join('head_accountings as head', 'head.id', '=', 'account.head_accounting_id')
             ->join('subhead_accountings as sub', 'sub.id', '=', 'account.subhead_accounting_id')
             ->leftJoin('account_types as account_type', 'account_type.id', '=', 'head.acct_type')
-            ->leftJoin('leads as customer', 'customer.id', '=', 'account.customer_id')
-            ->leftJoin('plots as plot', 'plot.id', '=', 'account.plot_id')
+            ->leftJoin('leads as customer', function($join){
+                $join->on('customer.id','=','account.customer_id');
+                if(Schema::hasColumn('leads','project_id'))$join->on('customer.project_id','=','account.project_id');
+            })
+            ->leftJoin('plots as plot',function($join){
+                $join->on('plot.id','=','account.plot_id');
+                if(Schema::hasColumn('plots','project_id'))$join->on('plot.project_id','=','account.project_id');
+            })
             ->where('account.project_id', $projectId);
         if ($hasGroups) {
             $accountQuery->leftJoin('project_head_account_groups as head_group', function ($join) {
@@ -31,6 +37,7 @@ final class TrialBalanceReport
                 'customer.first_name', 'customer.last_name', 'customer.business',
                 'plot.name as plot_name',
             ];
+        if (Schema::hasColumn('plots','type')) $accountSelect[]='plot.type as plot_type';
         if ($hasGroups) {
             $accountSelect[] = 'head_group.account_group_id';
             $accountSelect[] = 'account_group.name as account_group_name';
@@ -233,6 +240,9 @@ final class TrialBalanceReport
     {
         $person = trim(implode(' ', array_filter([$account->first_name, $account->last_name])));
         $name = $person ?: ($account->business ?: ($account->plot_name ?: $account->subhead_name));
+        if (($person || $account->business) && !empty($account->plot_name)) {
+            $name='('.\App\Support\PlotLabel::display((int)($account->plot_type??0),(string)$account->plot_name).') '.$name;
+        }
         if (($person || $account->business) && $ecAnchor
             && (int) $ecAnchor->head_id === (int) $account->head_id
             && (int) $ecAnchor->subhead_id === (int) $account->subhead_id) {

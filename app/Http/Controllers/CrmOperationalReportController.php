@@ -13,7 +13,12 @@ final class CrmOperationalReportController extends Controller
         $project=(int)getSelectedTown();
         $actor=$request->user();
         try {
-            $data=$reports->data($actor,$project,$request->all());
+            $filters=$request->all();
+            // Unknown report slugs are safe navigation mistakes, not invalid data filters.
+            if(!$request->expectsJson()&&isset($filters['report'])&&(!is_string($filters['report'])||!array_key_exists($filters['report'],OperationalReports::REPORTS))){
+                unset($filters['report']);
+            }
+            $data=$reports->data($actor,$project,$filters);
         } catch (\Illuminate\Validation\ValidationException $e) {
             if ($request->expectsJson()) throw $e;
             // Never redirect a GET report validation failure to an unrelated asset/referrer.

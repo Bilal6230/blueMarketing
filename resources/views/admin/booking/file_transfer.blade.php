@@ -100,10 +100,11 @@
                 <div class="tab-pane fade" id="bm-booking-settlement" role="tabpanel" aria-labelledby="bm-tab-settlement">
                     <div class="card"><div class="card-header"><h3 class="card-title">Previous Customer Profit & Transfer Fee</h3></div><div class="card-body">
                         @if($transferReceiptTotal!==null)
-                            <p class="small">Received Amount (verified receipts and documented transferred credit): <strong>Rs. {{ $transferReceiptTotal }}</strong></p>
+                            <p class="small">Current owner's verified received amount (including documented transferred credit): <strong>Rs. {{ $transferReceiptTotal }}</strong></p>
                         @else
                             <p class="small text-warning">Received amount unavailable; reconcile the receipt evidence before choosing a percentage.</p>
                         @endif
+                        <p class="small text-muted">Booking lifetime verified receipts: <strong>{{ isset($bookingLifeReceipts) ? 'Rs. '.$bookingLifeReceipts : 'Reconciliation required' }}</strong>. Prior-owner receipts are history, not new-owner credit or a second refund.</p>
                         <div class="row">
                             <div class="col-md-4 form-group"><label for="customer_profit_method">Previous Customer Profit</label><select class="form-control" id="customer_profit_method" name="customer_profit_method">
                                 <option value="none">None</option><option value="fixed">Fixed Amount</option><option value="percentage" @disabled($transferReceiptTotal===null)>Percentage of Received Amount</option>

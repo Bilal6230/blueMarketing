@@ -47,11 +47,12 @@ final class RevisionAmendmentReportTest extends TestCase
         self::assertSame('A-1',$rows[0]['plot']);
         self::assertSame(4,DB::table('booking_edit_audits')->count());
         self::assertSame('QA Operator',$rows[0]['actor']);
-        DB::table('bookings')->where('id',1)->update(['buyer_snapshot'=>json_encode(['buyer_name'=>'Booked Buyer'])]);
+        DB::table('leads')->insert(['id'=>2,'project_id'=>1,'first_name'=>'Current','last_name'=>'Buyer']);
+        DB::table('bookings')->where('id',1)->update(['customer_id'=>2,'buyer_snapshot'=>json_encode(['buyer_name'=>'Old Buyer'])]);
         DB::table('booking_edit_audits')->insert(array_replace($base,['operation'=>'dealer_agreement_initial_create','old_values'=>'[]']));
         $rows=app(RevisionAmendmentReport::class)->report(1);
         self::assertSame('Initial agreement',$rows[0]['status']);
-        self::assertSame('Booked Buyer',$rows[0]['customer']);
+        self::assertSame('Current Buyer',$rows[0]['customer']);
         self::assertSame('Commission',$rows[0]['category']);
         self::assertSame('150.00',$rows[0]['after']);
 

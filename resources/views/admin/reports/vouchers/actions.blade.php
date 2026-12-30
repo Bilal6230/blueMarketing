@@ -13,14 +13,14 @@
             @endif
         @endcan
         @can('finance cv edit')
-            @if(!($approvalPending ?? false) && !($isReversed ?? false))
+            @if(!($cancelledDraft ?? false) && !($approvalPending ?? false) && !($isReversed ?? false))
                 <a href="{{ route('commision.voucher.edit', $voucher->id) }}" class="btn btn-sm btn-warning cv-open-editor"><i class="fas fa-edit"></i> Edit</a>
             @endif
         @endcan
         @can('finance cv delete')
-            @if(!($approvalPending ?? false) && !($isReversed ?? false))
+            @if((!($approvalPending ?? false) || ($cancelledDraft ?? false)) && !($isReversed ?? false))
                 @if($voucher->status === 'draft')
-                    <button type="button" class="btn btn-sm btn-danger delete-btn" data-id="{{ $voucher->id }}" data-operation="delete_draft" data-blue-action-label="Delete" data-blue-action-type="delete"><i class="fas fa-trash"></i> Delete</button>
+                    <button type="button" class="btn btn-sm btn-danger delete-btn" data-id="{{ $voucher->id }}" data-operation="delete_draft" data-blue-action-label="{{ ($cancelledDraft ?? false) ? 'Release cancelled booking draft' : 'Delete' }}" data-blue-action-type="delete"><i class="fas fa-trash"></i> {{ ($cancelledDraft ?? false) ? 'Release draft' : 'Delete' }}</button>
                 @elseif($voucher->status === 'approved' && ($canReverseSource ?? false))
                     @can('finance cv reverse')
                         <button type="button" class="btn btn-sm btn-danger delete-btn" data-id="{{ $voucher->id }}" data-operation="reverse" data-blue-action-label="Reverse" data-blue-action-type="delete"><i class="fas fa-undo"></i> Reverse</button>

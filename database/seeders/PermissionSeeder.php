@@ -452,6 +452,7 @@ class PermissionSeeder extends Seeder
         'read activity audit',
         'read area',
         'read attendance',
+        'request employee leave',
         'read booking',
         'read booking proposal',
         'read calllog',

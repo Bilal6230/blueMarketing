@@ -81,13 +81,16 @@ final class CorrespondenceLetterController extends Controller {
  }
  public function show(int $id){$r=$this->query()->where('id',$id)->first();abort_unless($r,404);$r->metadata=RegisterMetadata::publicMetadata(RegisterMetadata::decode($r->notice_data));unset($r->verification_hash,$r->notice_request_key,$r->notice_data);$r->body_html=TemplateContent::sanitize($r->body_html);$r->layout=json_decode($r->layout,true);$r->events=RegisterMetadata::publicEvents(RegisterMetadata::decode($r->events));return response()->json($r)->header('Cache-Control','private, no-store');}
  private function data(Request $r,?int $id=null):array {
- $v=$r->validate(['category'=>'required|string|max:100','recipient'=>'required|string|max:200','contact'=>'nullable|string|max:100','address'=>'nullable|string|max:2000','subject'=>'required|string|max:250','issue_date'=>'required|date_format:Y-m-d|after_or_equal:2000-01-01|before_or_equal:2100-12-31','manual_no'=>'nullable|string|max:100','body_html'=>'required|string|max:250000','layout'=>'required|array','cc'=>'nullable|string|max:1000','your_reference'=>'nullable|string|max:250','enclosures'=>'nullable|string|max:1000','signatory_id'=>'nullable|integer|min:1','reply_to'=>'nullable|integer|min:1','attachments'=>'nullable|array|max:3','attachments.*.name'=>'required|string|max:250','attachments.*.content'=>'required|string|max:2796204']);
+ $v=$r->validate(['category'=>'required|string|max:100','recipient'=>'required|string|max:200','contact'=>'nullable|string|max:100','address'=>'nullable|string|max:2000','subject'=>'required|string|max:250','issue_date'=>'required|date_format:Y-m-d|after_or_equal:2000-01-01|before_or_equal:2100-12-31','manual_no'=>'nullable|string|max:100','body_html'=>'required|string|max:250000','layout'=>'required|array','recipient_email'=>'nullable|email:rfc|max:254','recipient_phone'=>'nullable|string|max:64','cc'=>'nullable|string|max:1000','your_reference'=>'nullable|string|max:250','enclosures'=>'nullable|string|max:1000','signatory_id'=>'nullable|integer|min:1','reply_to'=>'nullable|integer|min:1','attachments'=>'nullable|array|max:3','attachments.*.name'=>'required|string|max:250','attachments.*.content'=>'required|string|max:2796204']);
  $p=$this->project();if(!in_array($v['category'],LetterRules::CATEGORIES,true)&&!in_array($v['category'],$this->customCategories($p),true))throw ValidationException::withMessages(['category'=>'Unknown category']);
  try{$v['body_html']=TemplateContent::sanitize($v['body_html']);if(trim(strip_tags($v['body_html']))==='')throw new \InvalidArgumentException('Empty letter');$v['layout']=json_encode(PrintLayout::normalize($v['layout']),JSON_THROW_ON_ERROR);}catch(\InvalidArgumentException $e){throw ValidationException::withMessages(['body_html'=>$e->getMessage()]);}
  $v['manual_no']=isset($v['manual_no'])?trim($v['manual_no']):null; if($v['manual_no']==='')$v['manual_no']=null;
  if($v['manual_no']!==null&&DB::table('correspondence_letters')->where('project_id',$p)->where('manual_no',$v['manual_no'])->when($id,fn($q)=>$q->where('id','!=',$id))->exists())throw ValidationException::withMessages(['manual_no'=>'Printed letterhead number already used.']);
  $old=$id?RegisterMetadata::decode($this->query()->where('id',$id)->value('notice_data')):[];
- $metadata=['direction'=>'outward','cc'=>$v['cc']??null,'your_reference'=>$v['your_reference']??null,'enclosures'=>$v['enclosures']??null];
+ if(!empty($v['recipient_phone'])&&!\App\Services\Correspondence\NoticeElectronicDelivery::phone($v['recipient_phone']))
+  throw ValidationException::withMessages(['recipient_phone'=>'Enter a valid mobile number, including country code.']);
+ $metadata=['direction'=>'outward','recipient_email'=>array_key_exists('recipient_email',$v)?$v['recipient_email']:($old['recipient_email']??null),
+    'recipient_phone'=>array_key_exists('recipient_phone',$v)?\App\Services\Correspondence\NoticeElectronicDelivery::phone((string)$v['recipient_phone']):($old['recipient_phone']??null),'cc'=>$v['cc']??null,'your_reference'=>$v['your_reference']??null,'enclosures'=>$v['enclosures']??null];
  if(!empty($v['signatory_id']))$metadata['signatory']=RegisterMetadata::person($p,(int)$v['signatory_id'],true);
  if(!empty($v['reply_to'])){
   $inward=RegisterMetadata::inward($p)->where('id',$v['reply_to'])->first();
@@ -95,7 +98,7 @@ final class CorrespondenceLetterController extends Controller {
   $metadata['reply_to']=['id'=>(int)$inward->id,'diary'=>$inward->manual_no,'subject'=>$inward->subject];
  }
  $metadata['attachments']=!empty($v['attachments'])?RegisterMetadata::attachments($v['attachments']):($old['attachments']??[]);
- foreach(['cc','your_reference','enclosures','signatory_id','reply_to','attachments'] as $field)unset($v[$field]);
+ foreach(['recipient_email','recipient_phone','cc','your_reference','enclosures','signatory_id','reply_to','attachments'] as $field)unset($v[$field]);
  $v['notice_data']=json_encode($metadata,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
  return $v+['updated_by'=>auth()->id(),'updated_at'=>now()];
  }
@@ -147,6 +150,13 @@ final class CorrespondenceLetterController extends Controller {
    }else unset($details['proof'],$details['delivery_date']);
    $this->query()->where('id',$id)->update($changes+['updated_by'=>auth()->id(),'updated_at'=>now()]);$this->event($id,$v['status'],$details);return response()->json(['ok'=>true]);
   });
+ }
+ public function electronicReview(int $id,\App\Services\Correspondence\NoticeElectronicDelivery $service){
+  return response()->json($service->review($this->project(),$id,true))->header('Cache-Control','private, no-store');
+ }
+ public function electronicSend(Request $r,int $id,\App\Services\Correspondence\NoticeElectronicDelivery $service){
+  $v=$r->validate(['channel'=>'required|in:email,sms','expected_recipient'=>'required|string|max:254','confirmed'=>'accepted']);
+  return response()->json($service->send($this->project(),$id,$v['channel'],$v['expected_recipient'],(int)auth()->id(),true))->header('Cache-Control','private, no-store');
  }
  public function pdf(int $id){$p=$this->project();$row=$this->query()->where('id',$id)->first();abort_unless($row&&$row->snapshot,404);try{$pdf=PrintSnapshot::read($p,$row->snapshot);}catch(\Throwable $e){report($e);abort(404,'PDF unavailable');}$this->event($id,'PDF viewed');return response($pdf,200,['Content-Type'=>'application/pdf','Content-Disposition'=>'inline; filename="'.$row->serial.'.pdf"','Cache-Control'=>'private, no-store']);}
  public function verify(string $token){abort_unless(config('correspondence.enabled'),404);abort_unless(preg_match('/^[a-f0-9]{64}$/D',$token),404);$row=DB::table('correspondence_letters')->where('verification_hash',PrintQr::digest($token))->first();abort_unless($row&&$row->snapshot,404);try{PrintSnapshot::read($row->project_id,$row->snapshot);}catch(\Throwable $e){abort(404);}return response()->view('admin.correspondence.verify',['letter'=>$row],$row->status==='Revoked'?410:200)->header('Cache-Control','no-store');}

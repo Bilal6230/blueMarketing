@@ -87,6 +87,12 @@ class TrialBalanceReportTest extends TestCase
         $labelReport = (new TrialBalanceReport())->flatten((new TrialBalanceReport())->build(9,'2026-09-01','2026-09-30')['tree']);
         self::assertSame('Ali Store',collect($labelReport)->firstWhere('id',5)['name']);
         self::assertSame('EC - Ali Store',collect($labelReport)->firstWhere('id',7)['name']);
+        Schema::table('plots',fn(Blueprint $t)=>$t->integer('type')->default(1));
+        DB::table('plots')->insert(['id'=>10,'name'=>'R-202','type'=>1]);
+        DB::table('project_head_subheads')->whereIn('id',[5,7])->update(['plot_id'=>10]);
+        $labels=(new TrialBalanceReport())->flatten((new TrialBalanceReport())->build(9,'2026-09-01','2026-09-30')['tree']);
+        self::assertSame('(R-202) Ali Store',collect($labels)->firstWhere('id',5)['name']);
+        self::assertSame('EC - (R-202) Ali Store',collect($labels)->firstWhere('id',7)['name']);
 
     }
 }

@@ -204,8 +204,9 @@ final class MobileEmployeeWorkflowTest extends TestCase
         $this->travelTo(\Carbon\Carbon::parse('2026-12-27 23:30:00',config('app.timezone')));
         $this->assertSame(2,$service->scan());$this->assertSame(0,$service->scan());
         $this->travelTo(\Carbon\Carbon::parse('2026-12-28 00:01:00',config('app.timezone')));
-        $this->assertSame(1,$service->scan());$this->assertSame(0,$service->scan());
-        $this->assertDatabaseCount('notifications',5);
+        $this->assertSame(2,$service->scan());$this->assertSame(0,$service->scan());
+        $this->assertDatabaseCount('notifications',6);
+        $this->getJson(self::BASE.'notifications?project_id=1')->assertOk()->assertJsonFragment(['event'=>'task.overdue']);
         $this->authenticate($this->manager);
         $this->getJson(self::BASE.'notifications?project_id=1')->assertOk()->assertJsonFragment(['event'=>'task.overdue']);
         DB::table('pending_updates')->update(['status'=>'rejected']);

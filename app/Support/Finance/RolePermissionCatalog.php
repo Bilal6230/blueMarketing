@@ -54,6 +54,7 @@ final class RolePermissionCatalog
         }
         if (in_array($name,['dealer status','dealer link'],true)) return 'dealer';
         if ($name === 'use erp assistant') return 'robin-assistant';
+        if ($name === 'request employee leave') return 'attendance';
         if ($name === 'read activity audit') return 'activity-audit';
         if ($name === 'filemanager') return 'filemanager';
         if ($name === 'send sms') return 'sms';

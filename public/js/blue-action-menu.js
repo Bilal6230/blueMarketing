@@ -149,13 +149,13 @@
                 'aria-label':'Open row actions','aria-expanded':'false',
                 'aria-haspopup':'true',title:'Actions'
             });
+            $toggle.on('click.blueActionMenu',function(event){
+                event.preventDefault();event.stopPropagation();open($(this));
+            });
             $cell.addClass('blue-actions-cell').append($source,$toggle);
         });
     };
     $.blueActionMenu={enhance,close};
-    $(document).on('click.blueActionMenu','.blue-actions-toggle',function(event){
-        event.preventDefault();event.stopPropagation();open($(this));
-    });
     $(document).on('pointerdown.blueActionMenu',function(event){
         if(active && !$(event.target).closest('.blue-actions-rail,.blue-actions-toggle').length)close();
     });

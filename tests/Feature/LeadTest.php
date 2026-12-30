@@ -1946,7 +1946,8 @@ class LeadTest extends TestCase
         $this->assertSame(0,$scan->scan());
         $this->assertDatabaseHas('notifications',['notifiable_id'=>$monitor->id,'type'=>$scan::TYPE]);
         $this->assertDatabaseHas('notifications',['notifiable_id'=>$admin->id,'type'=>$scan::TYPE]);
-        $this->assertDatabaseMissing('notifications',['notifiable_id'=>$foreignMonitor->id,'type'=>$scan::TYPE]);
+        $this->assertFalse(DB::table('notifications')->where('notifiable_id',$foreignMonitor->id)->where('type',$scan::TYPE)->where('data->project_id',$this->projectId)->exists());
+        $this->assertTrue(DB::table('notifications')->where('notifiable_id',$foreignMonitor->id)->where('type',$scan::TYPE)->where('data->project_id',$this->otherProjectId)->exists());
         $lead->forceFill(['follow_id'=>$admin->id])->save();
         $this->assertFalse(\App\Support\Crm\LeadRecordAccess::allows($monitor,$lead,'view'));
         $this->assertSame([],Lead::crmAccessible($monitor->id)->pluck('id')->all());

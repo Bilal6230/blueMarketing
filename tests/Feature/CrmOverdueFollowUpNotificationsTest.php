@@ -37,8 +37,8 @@ final class CrmOverdueFollowUpNotificationsTest extends TestCase
         $gate->before(fn($user,$ability)=>$ability==='read lead');
         $this->app->instance(\Illuminate\Contracts\Auth\Access\Gate::class,$gate);
         Gate::clearResolvedInstance(\Illuminate\Contracts\Auth\Access\Gate::class);
-        foreach([[1,3,'2026-12-22 08:05:00'],[2,5,'2026-12-22 07:00:00'],[3,3,'2026-12-22 09:00:00']] as [$id,$status,$due]){
-            DB::table('leads')->insert(['id'=>$id,'project_id'=>1,'primary_owner_id'=>1,'follow_id'=>3,'is_active'=>1,'follow_status'=>$status,'follow_up'=>$due,'crm_priority'=>'urgent']);
+        foreach([[1,3,'2026-12-16 08:05:00'],[2,5,'2026-12-22 07:00:00'],[3,3,'2026-12-22 09:00:00']] as [$id,$status,$due]){
+            DB::table('leads')->insert(['id'=>$id,'project_id'=>1,'primary_owner_id'=>1,'follow_id'=>3,'is_active'=>1,'follow_status'=>$status,'follow_up'=>$due,'crm_priority'=>'normal']);
             foreach([[1,'full'],[2,'follow_up'],[4,'full']] as [$user,$level]){
                 DB::table('lead_user')->insert(['lead_id'=>$id,'user_id'=>$user,'crm_access_level'=>$level]);
             }
@@ -49,8 +49,8 @@ final class CrmOverdueFollowUpNotificationsTest extends TestCase
         self::assertSame(0,$service->scan());
         self::assertSame([1,2,3],DB::table('notifications')->distinct()->orderBy('notifiable_id')->pluck('notifiable_id')->all());
         self::assertSame(1,app(NotificationInbox::class)->unreadCount(User::find(3),1));
-        self::assertFalse(OverdueFollowUpNotifications::mayRead(User::find(4),Lead::find(1),'2026-12-22 08:05:00'));
-        self::assertFalse(OverdueFollowUpNotifications::mayRead(User::find(5),Lead::find(1),'2026-12-22 08:05:00'));
+        self::assertFalse(OverdueFollowUpNotifications::mayRead(User::find(4),Lead::find(1),'2026-12-16 08:05:00'));
+        self::assertFalse(OverdueFollowUpNotifications::mayRead(User::find(5),Lead::find(1),'2026-12-16 08:05:00'));
         DB::table('leads')->where('id',1)->update(['follow_up'=>'2026-12-22 09:00:00']);
         self::assertSame(0,app(NotificationInbox::class)->unreadCount(User::find(3),1));
         self::assertSame(0,$service->scan());

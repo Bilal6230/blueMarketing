@@ -142,6 +142,8 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middl
         Route::get('records/{id}/preview', 'preview')->middleware('permission:correspondence letter view')->whereNumber('id');
         Route::post('records/{id}/issue', 'issue')->middleware('permission:correspondence letter issue')->whereNumber('id')->middleware('throttle:6,1');
         Route::post('records/{id}/status', 'status')->middleware('permission:correspondence letter dispatch|correspondence letter revoke')->whereNumber('id');
+        Route::get('records/{id}/electronic', 'electronicReview')->middleware(['permission:correspondence letter dispatch','permission:correspondence letter print'])->whereNumber('id');
+        Route::post('records/{id}/electronic', 'electronicSend')->middleware(['permission:correspondence letter dispatch','permission:correspondence letter print','throttle:6,1'])->whereNumber('id');
         Route::get('records/{id}/pdf', 'pdf')->middleware('permission:correspondence letter print')->whereNumber('id');
     });
     // Every authenticated user may edit only their own basic profile. No
@@ -287,9 +289,9 @@ Route::prefix('admin')->middleware(['auth', 'check.user.status', \App\Http\Middl
         ->with('warning', 'Employee profiles are now managed through Staff & Employees.'))
         ->middleware(['permission:create employee|update employee'])->name('employee-profiles.store');
     Route::get('employee-leave', [App\Http\Controllers\EmployeeLeaveController::class, 'index'])
-        ->middleware('permission:read attendance')->name('employee-leave.index');
+        ->middleware('permission:read attendance|request employee leave')->name('employee-leave.index');
     Route::post('employee-leave', [App\Http\Controllers\EmployeeLeaveController::class, 'store'])
-        ->middleware(['permission:read attendance','throttle:20,1'])->name('employee-leave.store');
+        ->middleware(['permission:read attendance|request employee leave','throttle:20,1'])->name('employee-leave.store');
     Route::post('employee-leave/{leaveId}/decision', [App\Http\Controllers\EmployeeLeaveController::class, 'decide'])
         ->middleware(['permission:read attendance','permission:update attendance','throttle:20,1'])->name('employee-leave.decide');
     Route::get('employee-attendance', [App\Http\Controllers\EmployeeAttendanceSnapshotController::class, 'index'])

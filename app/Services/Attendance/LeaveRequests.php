@@ -17,9 +17,9 @@ final class LeaveRequests
 {
     public const TYPE='employee_leave_request';
     public static function canRead(User $actor,int $project):bool
-    {return LeadApprovalNotifications::projectAccess($actor,$project)&&$actor->can('read attendance');}
+    {return LeadApprovalNotifications::projectAccess($actor,$project)&&($actor->can('read attendance')||($actor->can('request employee leave')&&self::ownProfile($actor,$project)!==null));}
     public static function canApprove(User $actor,int $project):bool
-    {return self::canRead($actor,$project)&&$actor->can('update attendance');}
+    {return LeadApprovalNotifications::projectAccess($actor,$project)&&$actor->can('read attendance')&&$actor->can('update attendance');}
     public static function ownProfile(User $actor,int $project):?EmployeeProfile
     {return EmployeeProfile::where('project_id',$project)->where('is_active',1)->where('user_id',$actor->id)->first();}
     public static function query(int $project)

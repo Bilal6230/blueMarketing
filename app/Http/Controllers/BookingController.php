@@ -433,7 +433,13 @@ class BookingController extends Controller
         $x['brokers'] = $brokers;
         $x['settlementEnabled'] = \App\Services\Booking\TransferSettlementStore::available();
         $x['transferReceiptTotal']=null;
+        $x['bookingLifeReceipts']=null;
         $x['transferChargePreview']=null;
+        try {
+            $x['bookingLifeReceipts']=app(\App\Services\Booking\BookingRecoveryReport::class)->paid($booking);
+        } catch(\DomainException|\Illuminate\Validation\ValidationException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            // Unverified historical receipts must not be presented as zero.
+        }
         if($x['settlementEnabled']){
             try {
                 $receipts=app(\App\Services\Booking\BookingTransferSettlement::class)->sourceReceipts($booking);

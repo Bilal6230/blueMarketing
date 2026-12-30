@@ -39,6 +39,12 @@ final class TaskDeadlineReminders
                         $stage=$remaining<=0?'overdue':(string)min($matching);
                         $project=(int)$task->project_id;
                         $ids=[(int)$task->assigned_to,(int)$task->staffAssignee?->user_id,(int)$task->created_by];
+                        // Include authorized project admins even where a manager
+                        // created the task; project and per-record access are rechecked.
+                        if(Schema::hasTable('roles')&&Schema::hasTable('model_has_roles')){
+                            $ids=array_merge($ids,User::where('status_id',1)->whereHas('roles',fn($q)=>$q->whereIn('name',['superadmin','super-admin','admin']))
+                                ->where(fn($q)=>$q->where('project_id',$project)->orWhereHas('roles',fn($r)=>$r->whereIn('name',['superadmin','super-admin'])))->pluck('id')->all());
+                        }
                         if(Schema::hasTable('pending_updates')){
                             foreach(PendingUpdate::where('table_name',TaskTeamAccess::TYPE)->where('record_id',$project)->where('status','approved')->get() as $grant){
                                 $ids[]=(int)($grant->new_values['manager_id']??0);
@@ -47,7 +53,7 @@ final class TaskDeadlineReminders
                         $count=0;
                         foreach(User::whereIn('id',array_values(array_unique(array_filter($ids))))->get() as $recipient){
                             $manager=EmployeeTask::canManageRecord($recipient,$task);
-                            if(!TaskCollaboration::canRead($recipient,$task)||($stage==='overdue'&&!$manager))continue;
+                            if(!TaskCollaboration::canRead($recipient,$task))continue;
                             if(!$manager&&!EmployeeScope::ownsTask($recipient,$task))continue;
                             $event=$stage==='overdue'?'task.overdue':'task.reminder';
                             $message=match($stage){

@@ -37,11 +37,11 @@
 </div>
 <div class="card-body table-responsive bm-account-table-wrap">
 <table id="bmAccountDirectory" data-initial-skeleton="true" class="table table-bordered bm-account-table bm-pending-directory">
-<thead><tr><th>Revision</th><th>Threshold</th><th>Changed by (ID)</th><th>Changed Date</th><th>Status</th><th>Reason</th><th>Action</th></tr></thead>
+<thead><tr><th>Revision</th><th>Threshold</th><th>Changed by</th><th>Changed Date</th><th>Status</th><th>Reason</th><th>Action</th></tr></thead>
 <tbody id="policy-history">
 @include('admin.partials.table-skeleton-rows', ['rowCount'=>10,'columnWidths'=>[45,60,65,75,55,90,45]])
 @foreach(array_reverse($state['history']) as $row)
-<tr><td>{{ $row['revision'] }}</td><td>{{ $row['threshold'] }}%</td><td>{{ $row['actor_id'] }}</td><td>{{ $row['changed_at'] }}</td><td>{{ ($row['action']??'set')==='deactivate'?'Deactivation':(($state['current']['revision']??null)===$row['revision']?'Current':'Historical') }}</td><td>{{ $row['reason'] }}</td>
+<tr><td>{{ $row['revision'] }}</td><td>{{ $row['threshold'] }}%</td><td>{{ $actorNames[$row['actor_id']] ?? 'Unavailable user' }}</td><td>{{ $row['changed_at'] }}</td><td>{{ ($row['action']??'set')==='deactivate'?'Deactivation':(($state['current']['revision']??null)===$row['revision']?'Current':'Historical') }}</td><td>{{ $row['reason'] }}</td>
 <td class="blue-actions-cell">
 <button type="button" class="btn btn-sm btn-outline-primary policy-row-view" data-blue-action-label="View policy" data-blue-action-type="view" data-revision="{{ $row['revision'] }}"><i class="fas fa-eye"></i></button>
 @can('update dealer commission policy')
@@ -82,5 +82,5 @@
 @endsection
 @section('js')
 <script src="{{ asset('js/modern-account-directory.js') }}?v=policy1"></script>
-<script src="{{ asset('js/dealer-commission-policy.js') }}?v=5"></script>
+<script src="{{ asset('js/dealer-commission-policy.js') }}?v=6"></script>
 @endsection

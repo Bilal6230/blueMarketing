@@ -185,6 +185,22 @@ final class PayrollSalaryWorkflowTest extends TestCase
         self::assertCount(0,TaskFineEvidence::month(1,CarbonImmutable::parse('2026-12-01'),CarbonImmutable::parse('2026-12-31'),ProjectPayrollPolicy::versions(1)));
         return $run;
     }
+    public function test_employee_can_request_own_leave_without_attendance_access():void
+    {
+        $employee=User::find(3);
+        $employee->revokePermissionTo('read attendance');
+        $employee->givePermissionTo(Permission::findOrCreate('request employee leave','web'));
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->actingAs($employee)->withCookie('selected_action','1');
+        $this->get(route('employee-leave.index'))->assertOk()->assertViewHas('canRequest',true)->assertViewHas('canReview',false);
+        $this->postJson(route('employee-leave.store',[],false),['from'=>'2026-12-15','to'=>'2026-12-15','kind'=>'full_day','reason'=>'Own leave'])->assertRedirect();
+        $id=DB::table('pending_updates')->where('table_name',LeaveRequests::TYPE)->value('id');
+        $this->postJson(route('employee-leave.decide',$id,false),['decision'=>'approved','reason'=>'Self'])->assertForbidden();
+        $this->get(route('employee-attendance.index'))->assertForbidden();
+        $this->actingAs(User::find(2))->postJson(route('employee-leave.decide',$id,false),['decision'=>'approved','reason'=>'Reviewed'])->assertRedirect();
+        $this->assertDatabaseHas('pending_updates',['id'=>$id,'status'=>'approved','approved_by'=>2]);
+    }
+
     public function test_scheduler_rework_and_approved_salary_journal_exact_three_legs_no_payment():void
     {
         $run=$this->prepare();

@@ -89,6 +89,7 @@ final class ErpApprovalNotifications
 
     public static function canRead(User $user,int $project,array $source): bool
     {
+        if(($source['route']??null)==='employee-leave.index')return \App\Services\Attendance\LeaveRequests::canRead($user,$project);
         return LeadApprovalNotifications::projectAccess($user,$project) && $user->can($source['read']);
     }
 
@@ -98,6 +99,7 @@ final class ErpApprovalNotifications
             return self::canRead($user,$project,$source)
                 && \App\Services\Attendance\PayrollSheet::canApprove($user,$project,$source['payroll_run']);
         }
+        if (($source['route']??null)==='employee-leave.index' && $source['request'])return \App\Services\Attendance\LeaveRequests::canApprove($user,$project)&&(int)$user->id!==$source['owner'];
         if (isset($source['legacy_module'])) return $source['request']
             ? LegacyFinanceApprovalAccess::reviewer($user,$project,$source['legacy_module'])
             : LegacyFinanceApprovalAccess::resultReader($user,$project,$source['legacy_module'],$source['owner']);

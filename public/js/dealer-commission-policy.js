@@ -38,7 +38,7 @@ $(function(){
       var row=r.state.history.find(function(item){return String(item.revision)===String(revision);});
       if(!row){$status.text('Policy revision unavailable.');return;}
       var status=row.action==='deactivate'?'Deactivation':(r.state.current&&String(r.state.current.revision)===String(revision)?'Current':'Historical');
-      [['Revision',row.revision],['Threshold',row.threshold+'%'],['Status',status],['Changed by (ID)',row.actor_id],['Changed date',row.changed_at],['Reason',row.reason],['Source revision',row.source_revision||'—']].forEach(function(item){
+      [['Revision',row.revision],['Threshold',row.threshold+'%'],['Status',status],['Changed by',(r.actorNames||{})[row.actor_id]||'Unavailable user'],['Changed date',row.changed_at],['Reason',row.reason],['Source revision',row.source_revision||'—']].forEach(function(item){
         $details.append($('<dt>',{'class':'col-sm-4',text:item[0]}),$('<dd>',{'class':'col-sm-8 text-break',text:item[1]}));
       });
       $status.empty();
