@@ -7,6 +7,7 @@ use App\Models\PersonalAccessToken;
 use App\Models\Project;
 use App\Models\User;
 use App\Support\EmployeeAppBranding;
+use App\Support\Crm\ReminderDeliveryBatch;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -111,7 +112,7 @@ final class MobilePush
         // Recheck access using the exact web inbox, not raw notification records.
         $latest=[];
         foreach ($projects as $id) {
-            $row=$inbox->listing($user,(int)$id,1,1,'unread')['data'][0]??null;
+            $row=$inbox->latestPushCandidate($user,(int)$id);
             if ($row) $latest[(string)$id]=$row;
         }
         if (!$latest) return;
@@ -129,18 +130,29 @@ final class MobilePush
                     $state=json_decode((string)$access->mobile_push_state,true);
                     if (!is_array($state)||!is_string($state['registered_at']??null))return;
                     // Match the current authorized row and revision again at delivery.
-                    $current=$inbox->listing($user,(int)$project,1,1,'unread')['data'][0]??null;
+                    $current=$inbox->latestPushCandidate($user,(int)$project);
                     if (!$current || $current['id']!==$row['id'] || $current['revision']!==$row['revision'])return;
                     $activity=$this->timestamp($current['activity_at']);
                     if ($activity===null || strcmp($activity,$state['registered_at'])<0)return;
                     $key=$activity.'|'.$current['id'].'|'.$current['revision'];
                     $old=$state['projects'][(string)$project]??null;
                     if (is_string($old) && strcmp($key,$old)<=0)return;
+                    // One audible scheduled reminder per device per minute,
+                    // across projects and both cron jobs. The other obligations
+                    // stay unread in the inbox; never replay them later.
+                    $scheduled=in_array($current['event']??null,['lead.overdue','task.reminder','task.overdue'],true);
+                    $lastReminder=(int)($state['last_scheduled_reminder_push_at']??0);
+                    if ($scheduled && $lastReminder>0 && now()->timestamp-$lastReminder<ReminderDeliveryBatch::PUSH_COOLDOWN_SECONDS) {
+                        $state['projects'][(string)$project]=$key;
+                        $access->forceFill(['mobile_push_state'=>json_encode($state,JSON_THROW_ON_ERROR)])->save();
+                        return;
+                    }
                     $outcome=$this->send(Crypt::decryptString($access->mobile_push_token),$current,(string)$project,(int)($state['notification_channel_version']??1),(array)($state['sound_channels']??[]));
                     if ($outcome==='unregistered') {
                         $access->forceFill($this->emptyBinding())->save();
                         return;
                     }
+                    if ($scheduled) $state['last_scheduled_reminder_push_at']=now()->timestamp;
                     $state['projects'][(string)$project]=$key;
                     $access->forceFill(['mobile_push_state'=>json_encode($state,JSON_THROW_ON_ERROR)])->save();
                 });

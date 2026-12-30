@@ -41,5 +41,6 @@ Artisan::command('crm:ai-monitoring', function () {
 })->purpose('Generate enabled CRM review summaries');
 
 Artisan::command('crm:follow-up-overdue', function () {
-    $this->info('Overdue follow-up notifications recorded: '.app(\App\Support\Crm\OverdueFollowUpNotifications::class)->scan());
+    $result=\Illuminate\Support\Facades\Cache::lock('crm-follow-up-overdue-scan',900)->get(fn()=>app(\App\Support\Crm\OverdueFollowUpNotifications::class)->scan());
+    $this->info($result===false?'Overdue follow-up scan already running.':'Overdue follow-up notifications recorded: '.$result);
 })->purpose('Record one authorized internal alert per overdue follow-up');

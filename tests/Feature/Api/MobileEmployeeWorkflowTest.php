@@ -215,6 +215,31 @@ final class MobileEmployeeWorkflowTest extends TestCase
         $this->travelBack();
     }
 
+    public function test_reminder_backlog_is_silent_and_many_fresh_tasks_dispatch_once_per_recipient(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-28 00:01:00',config('app.timezone')));
+        $this->loginToken($this->actor);
+        $this->postJson(self::BASE.'devices',['token'=>'fixture-reminder-device','platform'=>'android'])->assertOk();
+        config(['mobile_push.enabled'=>true,'mobile_push.service_account_file'=>__FILE__]);
+        Queue::fake();
+        DB::table('employee_tasks')->update(['status'=>'cancelled']);
+        DB::table('employee_tasks')->whereIn('id',[1,4])->update(['status'=>'pending','due_date'=>'2026-12-20']);
+        $service=app(\App\Support\Crm\TaskDeadlineReminders::class);
+        $inbox=app(\App\Services\Communication\NotificationInbox::class);
+        $this->assertSame(4,$service->scan());
+        $this->assertSame(0,$service->scan());
+        Queue::assertNothingPushed();
+        $this->assertSame(2,$inbox->unreadCount($this->actor,1));
+        $this->assertSame([],$inbox->listing($this->actor,1,1,10,'unread')['recent_alerts']);
+        $this->assertNull($inbox->latestPushCandidate($this->actor,1));
+        DB::table('employee_tasks')->whereIn('id',[1,4])->update(['due_date'=>'2026-12-27']);
+        $this->assertSame(4,$service->scan());
+        $this->assertSame(0,$service->scan());
+        Queue::assertPushed(DeliverMobileInboxPush::class,1);
+        $this->assertCount(2,$inbox->listing($this->actor,1,1,10,'unread')['recent_alerts']);
+        $this->assertNotNull($inbox->latestPushCandidate($this->actor,1));
+    }
+
     public function test_web_and_mobile_task_action_and_inbox_parity(): void
     {
         // A web assignment already exists in the same database inbox.
@@ -896,6 +921,43 @@ final class MobileEmployeeWorkflowTest extends TestCase
             app(MobilePush::class)->deliver(7);
             Http::assertSent(fn($r)=>($r['message']['data']['notification_id']??null)===$reset
                 && $r['message']['android']['notification']['channel_id']==='smart_developer_erp_priority_high');
+            // A newly inserted historical backlog must not be pushed, even
+            // by a previously queued generic inbox job. Fresh reminders are
+            // audible at most once per device per minute; normal alerts remain immediate.
+            $reminder=function(string $deadline):string {
+                $id=(string)Str::uuid();
+                $this->actor->notifications()->create(['id'=>$id,
+                    'type'=>\App\Notifications\TaskDeadlineNotification::class,
+                    'data'=>['project_id'=>1,'task_id'=>1,'title'=>'Deadline',
+                        'type'=>'task.overdue','priority'=>'high','stage'=>'overdue',
+                        'deadline_at'=>$deadline,'revision'=>$id],'read_at'=>null]);
+                return $id;
+            };
+            $before=Http::recorded()->count();
+            $this->travel(2)->seconds();
+            $historical=$reminder(now()->subDay()->toISOString());
+            app(MobilePush::class)->deliver(7);
+            Http::assertSentCount($before);
+            $this->travel(2)->seconds();
+            $fresh=$reminder(now()->subMinute()->toISOString());
+            app(MobilePush::class)->deliver(7);
+            Http::assertSentCount($before+1);
+            Http::assertSent(fn($r)=>($r['message']['data']['notification_id']??null)===$fresh);
+            $this->travel(2)->seconds();
+            $second=$reminder(now()->subMinute()->toISOString());
+            app(MobilePush::class)->deliver(7);
+            Http::assertSentCount($before+1);
+            $this->travel(2)->seconds();
+            $ordinary=$this->item($this->actor,1);
+            app(MobilePush::class)->deliver(7);
+            Http::assertSentCount($before+2);
+            Http::assertSent(fn($r)=>($r['message']['data']['notification_id']??null)===$ordinary);
+            $this->travel(61)->seconds();
+            $later=$reminder(now()->subMinute()->toISOString());
+            app(MobilePush::class)->deliver(7);
+            Http::assertSentCount($before+3);
+            Http::assertSent(fn($r)=>($r['message']['data']['notification_id']??null)===$later);
+            Http::assertNotSent(fn($r)=>in_array($r['message']['data']['notification_id']??null,[$historical,$second],true));
             $this->deleteJson(self::BASE.'devices/current')->assertOk();
             $this->assertNull($access->fresh()->mobile_push_token);
             $this->postJson(self::BASE.'devices',['token'=>'new-token','platform'=>'android'])->assertOk();

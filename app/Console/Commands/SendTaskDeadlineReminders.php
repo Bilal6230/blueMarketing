@@ -12,7 +12,8 @@ final class SendTaskDeadlineReminders extends Command
 
     public function handle(TaskDeadlineReminders $reminders): int
     {
-        $this->info('Task deadline reminders recorded: '.$reminders->scan());
+        $result=\Illuminate\Support\Facades\Cache::lock('task-deadline-reminders-scan',900)->get(fn()=>$reminders->scan());
+        $this->info($result===false?'Task deadline scan already running.':'Task deadline reminders recorded: '.$result);
         return self::SUCCESS;
     }
 }

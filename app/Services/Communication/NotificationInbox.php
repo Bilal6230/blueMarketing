@@ -5,6 +5,7 @@ namespace App\Services\Communication;
 use App\Models\User;
 use App\Notifications\EmployeeTaskNotification;
 use App\Services\Finance\VoucherApproverAccess;
+use App\Support\Crm\ReminderDeliveryBatch;
 use Illuminate\Support\Facades\DB;
 
 /** Read model over the existing Laravel inbox. No new delivery or business writes. */
@@ -260,6 +261,13 @@ final class NotificationInbox
                     ? route('notifications.center',[],false) : route($source['route'],[],false);
             }
             if ($module === null) continue;
+            $alertEligible=ReminderDeliveryBatch::fresh($item->type,$data,$item->created_at);
+            // Older mobile clients use activity_at as a chronological alert
+            // watermark. Preserve the actual historical obligation time rather
+            // than making each silent catch-up look like a new activity.
+            $activityAt = !$alertEligible
+                ? ReminderDeliveryBatch::boundary($item->type,$data)?->toISOString()
+                : null;
             yield [$item, [
                 'id' => $item->id, 'module' => $module, 'priority' => $priority, 'event' => $event,
                 'title' => is_string($data['title'] ?? null) ? mb_substr($data['title'], 0, 255) : 'Notification',
@@ -271,7 +279,8 @@ final class NotificationInbox
                     default => ['screen'=>'notifications'],
                 }, 'read_at' => $item->read_at?->toISOString(),
                 'created_at' => $item->created_at?->toISOString(),
-                'activity_at' => is_string($data['activity_at'] ?? null) ? $data['activity_at'] : $item->created_at?->toISOString(),
+                'activity_at' => $activityAt ?? (is_string($data['activity_at'] ?? null) ? $data['activity_at'] : $item->created_at?->toISOString()),
+                'alert_eligible' => $alertEligible,
                 'revision' => is_string($data['revision'] ?? null) ? $data['revision'] : 'initial',
             ]];
         }
@@ -292,8 +301,12 @@ final class NotificationInbox
                 $unread++;
                 $highest = $this->higher($highest, $row['priority']);
             }
-            $recent[] = $row;
-            if (count($recent) >= 300) $recent = $this->top($recent, 100);
+            // Historical scheduler catch-up remains unread in the inbox, but
+            // must never create a toast or sound, including legacy backlog rows.
+            if ($row['alert_eligible']) {
+                $recent[] = $row;
+                if (count($recent) >= 300) $recent = $this->top($recent, 100);
+            }
             if (($status === 'read' && $item->read_at === null) || ($status === 'unread' && $item->read_at !== null)) continue;
             if (isset($filters['modules']) && !in_array($row['module'], $filters['modules'], true)) continue;
             if (isset($filters['priorities']) && !in_array($row['priority'], $filters['priorities'], true)) continue;
@@ -310,6 +323,21 @@ final class NotificationInbox
         return ['data' => array_slice($rows, ($page - 1) * $size, $size),
             'total' => $total, 'unread_count' => $unread, 'page' => $page, 'per_page' => $size,
             'highest_unread_priority' => $highest, 'recent_alerts' => $this->top($recent, 100)];
+    }
+
+    /** The newest authorized unread row eligible for a device alert.
+     * Old scheduler rows cannot be replayed by unrelated inbox invalidations.
+     */
+    public function latestPushCandidate(User $user, int $project): ?array
+    {
+        $this->authorize($user, $project);
+        $latest = [];
+        foreach ($this->visible($user, $project, null, true) as [$item, $row]) {
+            if (!ReminderDeliveryBatch::fresh($item->type, $item->data, $item->created_at)
+                || !ReminderDeliveryBatch::fresh($item->type, $item->data, now())) continue;
+            $latest = $this->top([...$latest, $row], 1);
+        }
+        return $latest[0] ?? null;
     }
 
     private function higher(?string $a, string $b): string

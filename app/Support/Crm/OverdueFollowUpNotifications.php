@@ -6,7 +6,6 @@ use App\Models\Lead;
 use App\Models\PendingUpdate;
 use App\Models\User;
 use App\Services\Communication\LeadApprovalNotifications;
-use App\Services\Communication\NotificationRealtime;
 use App\Services\Crm\FollowUpStatus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -39,16 +38,16 @@ final class OverdueFollowUpNotifications
     {
         if(!Schema::hasTable('notifications') || !Schema::hasColumns('leads',['follow_up','follow_status','primary_owner_id','is_active'])
             || !Schema::hasTable('lead_user')) return 0;
-        $sent=0;
+        $sent=0;$batch=new ReminderDeliveryBatch();
         $adminIds=Schema::hasTable('roles') && Schema::hasTable('model_has_roles')
             ? User::whereHas('roles',fn($q)=>$q->where('name','superadmin')->where('guard_name','web'))->where('status_id',1)->pluck('id')->map(fn($id)=>(int)$id)->all() : [];
         // Catch up every unresolved overdue obligation after scheduler downtime.
         // The stable UUID limits delivery to one alert per due time and recipient.
         Lead::query()->where('is_active',1)->whereIn('follow_status',FollowUpStatus::OPEN)
             ->whereNotNull('follow_up')->where('follow_up','<=',now()->toDateTimeString())
-            ->chunkById(100,function($leads)use(&$sent,$adminIds){
+            ->chunkById(100,function($leads)use(&$sent,$adminIds,$batch){
                 foreach($leads as $candidate){
-                    $sent+=DB::transaction(function()use($candidate,$adminIds):int{
+                    $sent+=DB::transaction(function()use($candidate,$adminIds,$batch):int{
                         $lead=Lead::whereKey($candidate->id)->lockForUpdate()->first();
                         if(!$lead||!($due=self::openDue($lead)))return 0;
                         $project=(int)$lead->project_id;
@@ -65,19 +64,21 @@ final class OverdueFollowUpNotifications
                         foreach(User::whereIn('id',array_values(array_unique(array_filter($ids))))->get() as $user){
                             if(!self::mayRead($user,$lead,$due)) continue;
                             $id=(string)Uuid::uuid5(Uuid::NAMESPACE_URL,"crm-followup-overdue:{$project}:{$lead->id}:{$due}:{$user->id}");
+                            $fresh=ReminderDeliveryBatch::fresh(self::TYPE,['due_at'=>$due],now());
                             $created=DB::table('notifications')->insertOrIgnore([
                                 'id'=>$id,'type'=>self::TYPE,'notifiable_type'=>$user->getMorphClass(),'notifiable_id'=>$user->id,
                                 'data'=>json_encode(['project_id'=>$project,'lead_id'=>(int)$lead->id,'due_at'=>$due,
-                                    'title'=>'Lead follow-up overdue','message'=>'Lead #'.$lead->id.' follow-up is overdue. Review the scheduled activity.',
+                                    'silent_backfill'=>!$fresh,'title'=>'Lead follow-up overdue','message'=>'Lead #'.$lead->id.' follow-up is overdue. Review the scheduled activity.',
                                     'priority'=>($lead->crm_priority==='urgent'?'urgent':'high')],JSON_THROW_ON_ERROR),
                                 'created_at'=>now(),'updated_at'=>now(),
                             ]);
-                            if($created){$count++;DB::afterCommit(fn()=>app(NotificationRealtime::class)->changed($user));}
+                            if($created){$count++;$batch->record($user,$fresh);}
                         }
                         return $count;
                     },3);
                 }
             });
+        $batch->flush();
         return $sent;
     }
 }

@@ -4587,3 +4587,22 @@ php artisan finance:audit-posting-balances
 ```
 
 On staging, before release verify exact deployed SHA, selected project, production backup and standard authorized deployment. Install permissions after push using the non-revoking PermissionSeeder. Check cron entry for correct staging path and PHP executable; review task/CRM scan counters on isolated test records. Do not run all scheduler jobs blindly. Read-only diagnostic `php artisan finance:review-booking-commission <project-id> 262` and `... 269` can confirm actual custody/amounts before clicking Release draft. Approval, cash/commission posting, historical correction and any live email/SMS depend on separately authorized acceptance.
+
+### Reminder delivery backlog hotfix (30 Dec 2026)
+
+The first staging cron activation exposed historical overdue fan-out. The two
+new hPanel cron jobs were disabled pending a controlled retest. Existing
+authorized overdue records remain unread and unchanged in the database. New
+catch-up rows use the actual deadline boundary for history and are excluded
+from live alerts (including legacy rows inserted before the hotfix). Only a
+boundary crossed within five minutes is eligible for an audible alert; there
+is one post-commit invalidation per recipient per scan and a 60-second
+scheduled push cooldown per device across both jobs. Ordinary task assignment,
+attendance and approval pushes are unaffected. Direct hPanel commands acquire
+a cache lock to prevent overlap. No migration or new table is required.
+
+Acceptance: run isolated CRM/task and mock FCM regressions; deploy staging only,
+leave both reminder jobs disabled until one controlled new deadline is tested,
+verify historical items stay in the inbox without a push, then enable one job
+at a time and observe two consecutive normal cron runs. Never flush the shared
+queue or clear user inbox records.

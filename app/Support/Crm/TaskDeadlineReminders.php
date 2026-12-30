@@ -6,7 +6,6 @@ use App\Models\EmployeeTask;
 use App\Models\PendingUpdate;
 use App\Models\User;
 use App\Notifications\TaskDeadlineNotification;
-use App\Services\Communication\NotificationRealtime;
 use App\Support\Mobile\EmployeeScope;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -19,13 +18,13 @@ final class TaskDeadlineReminders
     public function scan(): int
     {
         if(!Schema::hasTable('notifications')||!Schema::hasColumns('employee_tasks',['execution_history','due_date']))return 0;
-        $now=TaskClock::now();$sent=0;
+        $now=TaskClock::now();$sent=0;$batch=new ReminderDeliveryBatch();
         // The maximum advance option is 24 hours; inactive/completed tasks are excluded.
         EmployeeTask::query()->whereNotIn('status',['completed','cancelled'])->whereNotNull('due_date')
             ->whereDate('due_date','<=',$now->addDay()->toDateString())
-            ->select('id')->chunkById(100,function($tasks)use($now,&$sent){
+            ->select('id')->chunkById(100,function($tasks)use($now,&$sent,$batch){
                 foreach($tasks as $candidate){
-                    $sent+=DB::transaction(function()use($candidate,$now){
+                    $sent+=DB::transaction(function()use($candidate,$now,$batch){
                         $task=EmployeeTask::query()->with('staffAssignee')->lockForUpdate()->find($candidate->id);
                         if(!$task||TaskEnforcement::finalized($task)||!$task->due_date)return 0;
                         $deadline=CarbonImmutable::parse(TaskClock::snapshot($task,$now)['deadline_at']);
@@ -62,19 +61,21 @@ final class TaskDeadlineReminders
                                 default=>'Task deadline is within one day.',
                             };
                             $id=(string)Uuid::uuid5(Uuid::NAMESPACE_URL,"erp-task-deadline:{$project}:{$task->id}:{$deadline->timestamp}:{$stage}:{$recipient->id}");
+                            $fresh=ReminderDeliveryBatch::fresh(TaskDeadlineNotification::class,['deadline_at'=>$deadline->toIso8601String(),'stage'=>$stage],$now);
                             $inserted=DB::table('notifications')->insertOrIgnore([
                                 'id'=>$id,'type'=>TaskDeadlineNotification::class,'notifiable_type'=>$recipient->getMorphClass(),'notifiable_id'=>$recipient->id,
                                 'data'=>json_encode(['project_id'=>$project,'task_id'=>(int)$task->id,'title'=>$task->title,
                                     'message'=>$message,'type'=>$event,'channel'=>'tasks','priority'=>$stage==='overdue'?'high':$task->priority,
-                                    'deadline_at'=>$deadline->toIso8601String(),'stage'=>$stage,'revision'=>$id],JSON_THROW_ON_ERROR),
+                                    'deadline_at'=>$deadline->toIso8601String(),'stage'=>$stage,'silent_backfill'=>!$fresh,'revision'=>$id],JSON_THROW_ON_ERROR),
                                 'created_at'=>now(),'updated_at'=>now(),
                             ]);
-                            if($inserted){$count++;DB::afterCommit(fn()=>app(NotificationRealtime::class)->changed($recipient));}
+                            if($inserted){$count++;$batch->record($recipient,$fresh);}
                         }
                         return $count;
                     },3);
                 }
             });
+        $batch->flush();
         return $sent;
     }
 }

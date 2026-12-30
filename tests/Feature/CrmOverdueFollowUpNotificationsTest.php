@@ -48,11 +48,34 @@ final class CrmOverdueFollowUpNotificationsTest extends TestCase
         self::assertSame(3,$service->scan());
         self::assertSame(0,$service->scan());
         self::assertSame([1,2,3],DB::table('notifications')->distinct()->orderBy('notifiable_id')->pluck('notifiable_id')->all());
-        self::assertSame(1,app(NotificationInbox::class)->unreadCount(User::find(3),1));
+        $inbox=app(NotificationInbox::class);
+        self::assertSame(1,$inbox->unreadCount(User::find(3),1));
+        $backlog=$inbox->listing(User::find(3),1,1,10,'unread')['data'];
+        self::assertCount(1,$backlog);
+        self::assertFalse($backlog[0]['alert_eligible']);
+        self::assertSame('2026-12-16T03:05:00.000000Z',$backlog[0]['activity_at']);
+        self::assertSame([],$inbox->listing(User::find(3),1,1,10,'unread')['recent_alerts']);
+        self::assertNull($inbox->latestPushCandidate(User::find(3),1));
+        // Earlier releases did not tag stale backfill. The actual due time
+        // still makes those already-created rows silent.
+        foreach (DB::table('notifications')->get() as $row) {
+            $data=json_decode($row->data,true);unset($data['silent_backfill']);
+            DB::table('notifications')->where('id',$row->id)->update(['data'=>json_encode($data)]);
+        }
+        self::assertNull($inbox->latestPushCandidate(User::find(3),1));
+        self::assertSame([],$inbox->listing(User::find(3),1,1,10,'unread')['recent_alerts']);
         self::assertFalse(OverdueFollowUpNotifications::mayRead(User::find(4),Lead::find(1),'2026-12-16 08:05:00'));
         self::assertFalse(OverdueFollowUpNotifications::mayRead(User::find(5),Lead::find(1),'2026-12-16 08:05:00'));
         DB::table('leads')->where('id',1)->update(['follow_up'=>'2026-12-22 09:00:00']);
         self::assertSame(0,app(NotificationInbox::class)->unreadCount(User::find(3),1));
         self::assertSame(0,$service->scan());
+        DB::table('leads')->where('id',1)->update(['follow_up'=>'2026-12-22 08:07:00']);
+        self::assertSame(3,$service->scan());
+        self::assertSame(0,$service->scan());
+        self::assertCount(1,$inbox->listing(User::find(3),1,1,10,'unread')['recent_alerts']);
+        self::assertNotNull($inbox->latestPushCandidate(User::find(3),1));
+        $this->travel(6)->minutes();
+        self::assertNull($inbox->latestPushCandidate(User::find(3),1));
+        self::assertSame(1,$inbox->unreadCount(User::find(3),1));
     }
 }
