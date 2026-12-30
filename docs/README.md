@@ -4606,3 +4606,19 @@ leave both reminder jobs disabled until one controlled new deadline is tested,
 verify historical items stay in the inbox without a push, then enable one job
 at a time and observe two consecutive normal cron runs. Never flush the shared
 queue or clear user inbox records.
+
+#### Bounded minute scans
+
+Live staging had 13,180 active leads with past follow-up dates (not all are
+open obligations). The unbounded controlled scan did not return before SSH
+disconnected; neither reminder cron was re-enabled. Each scan now prioritizes
+up to 60 recently crossed boundaries and reconciles at most 25 historical
+records, with a 20-second processing budget checked between records and
+cache-backed rotating ID cursors. Existing deterministic notification IDs
+continue to prevent duplicates. The cursor revisits the source set after a
+pass to handle reassignment and rescheduling; old backlog progresses silently
+without blocking high-ID fresh items. Previously written identities bypass
+unnecessary per-recipient authorization queries; all new inserts and subsequent
+inbox reads still enforce the original permissions. Test with 13,180 synthetic
+historical leads, fresh high IDs, cursor progress, deadline stages and mocked
+push delivery. No migration or data deletion.

@@ -17,7 +17,7 @@ final class CrmOverdueFollowUpNotificationsTest extends TestCase
 {
     public function test_overdue_alert_once_for_authorized_owner_collaborator_and_monitor_not_foreign_or_closed():void
     {
-        config(['broadcasting.default'=>'null']);
+        config(['broadcasting.default'=>'null','cache.default'=>'array']);
         $this->travelTo(\Carbon\Carbon::parse('2026-12-22 08:08:00','Asia/Karachi'));
         Schema::create('projects',function(Blueprint $t){$t->id();$t->boolean('is_active');$t->softDeletes();});
         Schema::create('users',function(Blueprint $t){$t->id();$t->integer('project_id');$t->integer('status_id');$t->string('department')->nullable();$t->softDeletes();});
@@ -77,5 +77,31 @@ final class CrmOverdueFollowUpNotificationsTest extends TestCase
         $this->travel(6)->minutes();
         self::assertNull($inbox->latestPushCandidate(User::find(3),1));
         self::assertSame(1,$inbox->unreadCount(User::find(3),1));
+
+        // Model the staging backlog scale without visiting all 13,180 leads.
+        $history=[];
+        for($i=100;$i<13280;$i++){
+            $history[]=['id'=>$i,'project_id'=>1,'primary_owner_id'=>1,'follow_id'=>1,
+                'is_active'=>1,'follow_status'=>3,'follow_up'=>'2026-12-01 08:00:00','crm_priority'=>'normal'];
+            if(count($history)===100){DB::table('leads')->insert($history);$history=[];}
+        }
+        if($history) DB::table('leads')->insert($history);
+        DB::table('leads')->insert(['id'=>20000,'project_id'=>1,'primary_owner_id'=>1,'follow_id'=>1,
+            'is_active'=>1,'follow_status'=>3,'follow_up'=>now()->subMinute()->toDateTimeString(),'crm_priority'=>'urgent']);
+        $newIds=function():array {
+            return DB::table('notifications')->pluck('data')->map(fn($raw)=>json_decode($raw,true)['lead_id'])
+                ->filter(fn($id)=>$id>=100)->unique()->sort()->values()->all();
+        };
+        $service->scan();
+        $first=$newIds();
+        self::assertContains(20000,$first,'Fresh high-ID lead must not wait behind backlog.');
+        self::assertGreaterThan(1,count($first));
+        self::assertLessThanOrEqual(26,count($first));
+        $service->scan();
+        $second=$newIds();
+        self::assertGreaterThan(count($first),count($second),'Historical cursor must make forward progress.');
+        self::assertLessThanOrEqual(51,count($second));
+        self::assertContains(20000,$second);
+        self::assertSame(DB::table('notifications')->count(),DB::table('notifications')->distinct()->count('id'));
     }
 }

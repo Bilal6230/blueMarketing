@@ -240,6 +240,32 @@ final class MobileEmployeeWorkflowTest extends TestCase
         $this->assertNotNull($inbox->latestPushCandidate($this->actor,1));
     }
 
+    public function test_task_scheduler_prioritizes_fresh_deadline_and_bounds_backlog(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-28 00:01:00',config('app.timezone')));
+        DB::table('employee_tasks')->update(['status'=>'cancelled']);
+        for($i=100;$i<170;$i++) {
+            DB::table('employee_tasks')->insert(['id'=>$i,'project_id'=>1,'assigned_to'=>7,'created_by'=>8,
+                'title'=>'Historic task','status'=>'pending','due_date'=>'2026-12-01']);
+        }
+        DB::table('employee_tasks')->insert(['id'=>999,'project_id'=>1,'assigned_to'=>7,'created_by'=>8,
+            'title'=>'Fresh task','status'=>'pending','due_date'=>'2026-12-27']);
+        $service=app(\App\Support\Crm\TaskDeadlineReminders::class);
+        $ids=function():array {
+            return DB::table('notifications')->pluck('data')->map(fn($raw)=>json_decode($raw,true)['task_id'])
+                ->unique()->sort()->values()->all();
+        };
+        $service->scan();
+        $first=$ids();
+        $this->assertContains(999,$first);
+        $this->assertCount(26,$first);
+        $service->scan();
+        $this->assertCount(51,$ids());
+        $service->scan();
+        $this->assertCount(71,$ids());
+        $this->assertSame(0,$service->scan());
+    }
+
     public function test_web_and_mobile_task_action_and_inbox_parity(): void
     {
         // A web assignment already exists in the same database inbox.

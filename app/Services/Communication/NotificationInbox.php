@@ -22,16 +22,25 @@ final class NotificationInbox
      * Legacy data is TEXT, not a guaranteed valid JSON column. Decode safely,
      * and exclude unknown or revoked source access.
      */
-    private function visible(User $user, int $project, ?string $id = null, bool $unreadOnly = false): \Generator
+    private function visible(User $user, int $project, ?string $id = null, bool $unreadOnly = false, bool $pushOnly = false): \Generator
     {
         $query = $user->notifications()->reorder()->orderBy('id');
         if ($id !== null) $query->whereKey($id);
         if ($unreadOnly) $query->whereNull('read_at');
+        // A background push lookup never needs to authorize the thousands
+        // of expired scheduler rows in a large historical inbox.
+        if ($pushOnly) {
+            $scheduled=[\App\Support\Crm\OverdueFollowUpNotifications::TYPE,\App\Notifications\TaskDeadlineNotification::class];
+            $cutoff=now()->subSeconds(ReminderDeliveryBatch::FRESH_SECONDS);
+            $query->where(fn($q)=>$q->whereNotIn('type',$scheduled)->orWhere('created_at','>=',$cutoff));
+        }
         $readTask = $user->can('read employee task');
 
         foreach ($query->lazyById(200, 'id') as $item) {
             $data = $item->data;
             if (! is_array($data) || ! is_int($data['project_id'] ?? null) || $data['project_id'] !== $project) continue;
+            if ($pushOnly && (!ReminderDeliveryBatch::fresh($item->type,$data,$item->created_at)
+                || !ReminderDeliveryBatch::fresh($item->type,$data,now()))) continue;
             $module = null;
             $priority = 'medium';
             $event = null;
@@ -332,9 +341,7 @@ final class NotificationInbox
     {
         $this->authorize($user, $project);
         $latest = [];
-        foreach ($this->visible($user, $project, null, true) as [$item, $row]) {
-            if (!ReminderDeliveryBatch::fresh($item->type, $item->data, $item->created_at)
-                || !ReminderDeliveryBatch::fresh($item->type, $item->data, now())) continue;
+        foreach ($this->visible($user, $project, null, true, true) as [$item, $row]) {
             $latest = $this->top([...$latest, $row], 1);
         }
         return $latest[0] ?? null;
